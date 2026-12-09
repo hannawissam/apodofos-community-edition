@@ -18,3 +18,8 @@ C05 done: proposed 1.2.0 and bumped the release script's version source to 1.2.0
 C05 release: release notes and All features describe the evidence, confidence and synthetic coverage changes.
 C05 notices: package references are unchanged; THIRD-PARTY-NOTICES remains accurate, with no new third-party dependency.
 C05 test: dotnet build passed with 0 warnings; dotnet test passed 531, skipped 7 (538 total).
+C06 done: Linux CLI publishing supports linux-x64 and linux-arm64 in a self-contained non-trimmed directory.
+C06 build: publish.ps1 and tools/publish-linux.ps1 preserve provider discovery and all Linux runtime files.
+C06 validation: container build/tests and fixture output comparison recorded in docs/linux-build.md.
+C06 test: Linux SDK container: 531 passed, 7 skipped; 24 text/HTML/JSON fixture outputs matched Windows.
+C06 left: C07 Linux browser shell not started.
