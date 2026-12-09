@@ -10,6 +10,22 @@
 
 The version is read from `Directory.Build.props` (`<Version>`). The CLI sits in `cli\` next to the desktop program. All names (product name, folder, executables, release file prefix, installer upgrade code) come from `Edition.props`, the one file that differs between the Community and Professional builds: "Apodofos" is the brand, each product has its own folders, registry key, executables and installer identity, so the editions install side by side and removing one never touches the other. The Community upgrade code is unchanged since 1.0.x, so 1.0.x installs upgrade in place. Never respell, abbreviate or fuse the word "Apodofos" (pending trade mark).
 
+## Linux tar.gz packages
+
+`tools/package-linux.ps1` builds self-contained directory packages for `linux-x64` and
+`linux-arm64` (when the SDK supports the RID). The package contains `bin/apodofos-report`,
+`bin/apodofos-local`, an `apodofos` launcher, a desktop entry, icon, licences and
+`SHA256SUMS.txt`.
+
+```
+pwsh ./tools/package-linux.ps1 -Runtime linux-x64,linux-arm64
+pwsh ./tools/package-linux.ps1 -UseContainer -Runtime linux-x64,linux-arm64
+```
+
+The container form uses `mcr.microsoft.com/dotnet/sdk:11.0` through Docker or Podman and
+is also usable from a Windows host. Linux packages are not MSI/Windows Installer products
+and are not published or tagged by this script.
+
 ## Release notes (update them for every release)
 
 `RELEASE-NOTES.md` at the repository root lists every feature of the application and the changes of each release. Before building a release: bump `<Version>` in `Directory.Build.props`, add the new section (version, date, user-visible changes) at the top of "Release history", update "All features" if a capability changed, then use that section as the body of the GitHub release (plus downloads, SmartScreen and licence notes). Use only synthetic samples in the notes, never names from real reports.

@@ -43,6 +43,13 @@ To remove this data: click **Clear list** on the start screen to empty the recen
 removes one entry), or close the application and delete the folder `%LOCALAPPDATA%\Apodofos\ReportAnalyzer`. Uninstalling the
 application with the Windows installer (MSI) deletes this folder too (and only this folder: settings of any other Apodofos product are left alone); a portable copy leaves it until you delete it yourself.
 
+### Linux browser shell
+
+The Linux `apodofos-local` shell keeps application data under `$XDG_DATA_HOME/Apodofos/ReportAnalyzer`, or
+`~/.local/share/Apodofos/ReportAnalyzer` when `XDG_DATA_HOME` is unset. Uploads chosen in the browser are copied to a
+subdirectory there. The shell listens only on `127.0.0.1`, gives the browser a one-time token, refuses wrong-token and
+non-loopback requests, and makes no outbound network request. Reports and exports remain on the local computer.
+
 ## 3. Your reports and what you export
 AWR, ASH and Statspack reports can contain sensitive information, for example SQL text, host names, schema names and user
 names. Apodofos never sends them anywhere. You are responsible for what you save, export or share: the "Save HTML" export and

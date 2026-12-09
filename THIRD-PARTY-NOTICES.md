@@ -8,8 +8,9 @@ Licenses were read from each package's own `.nuspec` / license file in the local
 legal advice.
 
 **Distribution rule:** every binary distribution (the self-contained desktop and CLI executables
-produced by `publish.ps1`, zip files, installers) MUST include `LICENSE`, `NOTICE` and this file next to the
-executables, plus the .NET runtime's own `THIRD-PARTY-NOTICES.TXT` (see section 3).
+produced by `publish.ps1`, Windows zip files/installers, and Linux tar.gz packages) MUST include `LICENSE`,
+`NOTICE` and this file next to the executables, plus the applicable .NET runtime's own
+`THIRD-PARTY-NOTICES.TXT` (see section 3).
 
 ## 1. Components shipped inside the published binaries
 

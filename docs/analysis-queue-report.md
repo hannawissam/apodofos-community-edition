@@ -28,3 +28,8 @@ C07 security: wrong-token and loopback-address tests cover rejected requests; st
 C07 test: build passed with 0 warnings; full project 539 passed, 7 skipped (546 total).
 C07 Linux: SDK 11 container built and ran the local shell; container full-test project passed 539, skipped 7.
 C07 left: C08 Linux packaging not started.
+C08 done: added Linux tar.gz packaging for CLI and browser shell, desktop entry, icon, launcher and SHA-256 checksums.
+C08 packaging: tools/package-linux.ps1 supports local SDK and Docker/Podman; manual/tag-only GitHub Actions workflow added.
+C08 docs: README, release, privacy and third-party notices describe Linux packages and the loopback shell accurately.
+C08 test: build 539-pass project with 0 warnings; tests 539 passed, 7 skipped.
+C08 package: linux-x64 and linux-arm64 tar.gz archives, desktop entries, icons and SHA-256 checksums verified.

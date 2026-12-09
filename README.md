@@ -36,6 +36,7 @@ Open a report and get, side by side:
 ## Requirements
 - Windows 10/11 and the Microsoft Edge WebView2 Evergreen runtime (included with Windows 11 and Edge) for the desktop app.
   The CLI does not need WebView2.
+- Linux x64 or arm64 for the command line and loopback browser shell tarballs. Both use the bundled self-contained .NET runtime.
 - To build: .NET 11 SDK. Published builds are self-contained (no .NET install needed).
 
 ## Build, run, test, publish
@@ -47,7 +48,11 @@ dotnet test
 dotnet run --project src/Apodofos.Desktop
 dotnet run --project src/Apodofos.Cli -- report.html --text
 ./publish.ps1        # self-contained single-file desktop and CLI executables in artifacts/ (git-ignored)
+pwsh ./tools/package-linux.ps1 # Linux tar.gz packages in artifacts/linux-packages/ (git-ignored)
 ```
+
+For Linux packaging from a Windows host with Docker or Podman, use
+`pwsh ./tools/package-linux.ps1 -UseContainer -Runtime linux-x64,linux-arm64`.
 
 ## Command line
 ```
