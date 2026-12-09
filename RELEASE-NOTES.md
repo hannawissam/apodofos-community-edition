@@ -16,7 +16,7 @@ Apodofos™ is a trademark of Wissam HANNA (French trade mark application no. 53
 
 ### What the analysis gives you
 - **Plain-English findings** for non-DBAs (what is wrong, why it matters, what to do) with a **Technical** view for DBAs, evidence from the report, and a search box, severity filters, expand/collapse all and a root-cause filter.
-- A **confidence level** and data-quality note on every finding, and related findings grouped by **root cause**.
+- A **confidence level** and data-quality note on every finding, with cross-checking evidence and related findings grouped by **root cause**. Correlated evidence and missing-detail warnings can raise or lower confidence instead of presenting uncertain checks as certain.
 - A **Fix first** plan: actions ranked by expected payoff, with impact, effort, risk and confidence.
 - A **health score** (0 to 100), KPI tiles and a severity summary. The score is shown as "not reliable" instead of a grade when the data cannot support it (a very short window, a truncated file, misread numbers).
 - A **rules engine** based on the Oracle performance method: DB time, wait events, CPU, parsing and cursor sharing, SQL, I/O, memory advisories, redo and undo, resource limits, parameters, ASH hot spots and the Statspack equivalents. Each rule has an evidence-based threshold, an official documentation reference and ready-to-run Oracle 19c SQL with cautions.
@@ -29,6 +29,8 @@ Apodofos™ is a trademark of Wissam HANNA (French trade mark application no. 53
 ### The application
 - **Desktop app** for Windows 10/11 (WinForms and WebView2): the original report with jump-to-section links beside the analysis, light and dark themes, a recent-files list, drag and drop, remembered window position, Save HTML, Print, an About box and the version in the title bar and the About box.
 - **Command line** `apodofos-report <report> [--text] [--html out.html] [--json out.json] [--script out.sql]`, `--version`, `--license`, `--help`, with documented exit codes, for automation. The former command name `apodofos` still works (the installer and the portable zip include a small forwarding file).
+- **Linux x64 and ARM64 builds**: self-contained `linux-x64` and `linux-arm64` command-line directories, tar.gz packages, launchers, desktop entries and SHA-256 checksums. Linux packaging is available locally or through Docker/Podman and a manual/tag-only GitHub Actions workflow.
+- **Linux browser shell** `apodofos-local`: serves the same embedded dashboard on loopback-only `127.0.0.1`, with a random per-process token, browser file upload, local exports and no report or analysis network requests.
 - **Print and PDF report**: Print (and Ctrl+P) always produce one complete, formatted report, whichever tab is open: cover, overall health, key numbers (every tile), the Fix first plan, root causes, every finding with evidence, steps, SQL and numbered documentation citations, all charts, top SQL, the list of referenced Oracle documentation and the report facts, with the application version on the cover and in the page footer. **Save PDF** writes it as a PDF file (A4, page numbers) without going through a print dialog.
 - **Exports**: a self-contained interactive HTML dashboard, JSON, a SQL script and the PDF report.
 - **Installer and portable zip**: an MSI (per user only, no administrator rights needed, in-place upgrades, and an uninstall that removes everything it put on the machine, settings included) and a portable zip with the CLI in the `cli` folder, both self-contained (no .NET install). SHA-256 checksums are published with every release. The files are not code-signed yet, so Windows SmartScreen may warn.
@@ -42,6 +44,20 @@ Apodofos™ is a trademark of Wissam HANNA (French trade mark application no. 53
 Free software under **AGPL-3.0-only**, no warranty. The name and logo are not covered by the licence (see TRADEMARK.md). A separate Professional Edition is planned (more Oracle analyses and more database engines); it is not available yet and nothing about its date, price or terms has been announced.
 
 ## Release history
+
+### 1.3.0 (2026-12-09), better analysis and Linux
+Versions 1.2.0 and 1.3.0 were prepared together; 1.2.0 was never published, so everything is in this release.
+
+**Analysis (AWR, ASH, Statspack)**
+- **Fewer false alarms, stronger evidence.** A host I/O finding now needs matching User I/O wait evidence in the database; wait-class, hard-parse and hot-segment findings need a higher share of the time before they are raised; shared-pool, SGA and PGA advice keeps its usual thresholds.
+- **Statspack findings state their limits.** Latch and buffer-busy findings from legacy Statspack layouts that lack detail now get a lower confidence and a data-quality note instead of looking certain.
+- **Related findings explain the next step.** Root-cause summaries show the next check, the lead finding's confidence and a "Fix first" action, so correlated findings are easier to investigate and prioritise.
+- **Tested against planted problems.** A synthetic scoreboard plants I/O, commit, row-lock, latch, buffer-busy, hard-parse, CPU, memory and top-SQL problems in AWR, ASH and Statspack reports, and checks quiet reports for false alarms; a regression record compares every finding before and after. Text ASH and 12c+ Statspack layouts remain inferred from documented structure and synthetic fixtures, not from a broad set of real reports.
+
+**Linux**
+- **Linux x64 and ARM64 command line** (`apodofos-report`): self-contained, no .NET install needed.
+- **Linux browser shell** (`apodofos-local`): serves the same offline dashboard on loopback only (127.0.0.1) with a random per-process token, browser file upload (up to 64 MiB) and local exports. It makes no network request for reports or analysis.
+- **tar.gz packages** with launcher, desktop entry, icon, licences and SHA-256 checksums. They are unsigned.
 
 **Version 1.0.7 is the first official public release of Apodofos Report Analyzer.** Versions 1.0.0 to 1.0.6 were test builds, published on 2026-11-19 and 2026-11-20 while the product was being finalised. They are kept for the record, are marked as pre-releases on GitHub, and should not be used: install 1.0.7 or later.
 

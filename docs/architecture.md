@@ -11,7 +11,7 @@
         │
   Host logic (Apodofos.Host: session, message router, recent files; shell-neutral)
         │
-  Shells: Desktop (WinForms + WebView2)   CLI (apodofos)   Any browser (exported file)   [Linux/browser shell: planned]
+  Shells: Desktop (WinForms + WebView2)   CLI (apodofos)   Any browser (exported file)   Linux/browser shell (Apodofos.Local)
 ```
 
 Key decisions

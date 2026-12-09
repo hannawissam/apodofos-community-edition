@@ -8,8 +8,9 @@ Licenses were read from each package's own `.nuspec` / license file in the local
 legal advice.
 
 **Distribution rule:** every binary distribution (the self-contained desktop and CLI executables
-produced by `publish.ps1`, zip files, installers) MUST include `LICENSE`, `NOTICE` and this file next to the
-executables, plus the .NET runtime's own `THIRD-PARTY-NOTICES.TXT` (see section 3).
+produced by `publish.ps1`, Windows zip files/installers, and Linux tar.gz packages) MUST include `LICENSE`,
+`NOTICE` and this file next to the executables, plus the applicable .NET runtime's own
+`THIRD-PARTY-NOTICES.TXT` (see section 3).
 
 ## 1. Components shipped inside the published binaries
 
@@ -17,7 +18,7 @@ executables, plus the .NET runtime's own `THIRD-PARTY-NOTICES.TXT` (see section 
 |---|---|---|---|---|---|
 | HtmlAgilityPack | 1.13.1 | MIT | Copyright (c) ZZZ Projects Inc. (authors: ZZZ Projects, Simon Mourrier, Jeff Klawiter, Stephan Grell) | https://html-agility-pack.net/ | Core (HTML AWR parsing) |
 | Microsoft.Web.WebView2 (managed wrappers + WebView2Loader.dll) | 1.0.4314.35 | BSD-3-Clause (package `LICENSE.txt`, Microsoft wording; nuspec declares `type="file"`) | Copyright (C) Microsoft Corporation. All rights reserved. | https://aka.ms/webview | Desktop |
-| Microsoft .NET runtime (Microsoft.NETCore.App, self-contained) | 11.0.0 | MIT (plus bundled third-party notices) | Copyright (c) .NET Foundation and Contributors; (c) Microsoft Corporation | https://github.com/dotnet/runtime | Desktop, CLI |
+| Microsoft .NET runtime (Microsoft.NETCore.App, ASP.NET Core/Kestrel, self-contained) | 11.0.0 | MIT (plus bundled third-party notices) | Copyright (c) .NET Foundation and Contributors; (c) Microsoft Corporation | https://github.com/dotnet/runtime | Desktop, CLI, Linux browser shell |
 | Microsoft Windows Desktop runtime (WinForms, System.Drawing) | 11.0.0 | MIT | Copyright (c) .NET Foundation and Contributors; (c) Microsoft Corporation | https://github.com/dotnet/winforms | Desktop |
 
 Notes:

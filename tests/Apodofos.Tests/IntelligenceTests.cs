@@ -71,6 +71,21 @@ public class IntelligenceTests
     }
 
     [Fact]
+    public void HostIoFindingRequiresDatabaseUserIoCorroboration()
+    {
+        var a = Fresh(r =>
+        {
+            var host = r.TableStartingWith("Host CPU")!;
+            host.Rows[0][host.Col("%WIO")] = "40";
+            var fg = r.Table("Foreground Wait Class") ?? r.Table("Wait Classes by Total Wait Time")!;
+            var userIo = fg.RowByLabel("User I/O")!.Value;
+            userIo.Cells[fg.Col("% DB time", "%DB time")] = "5";
+        });
+
+        Assert.DoesNotContain(a.Findings, f => f.Title.Contains("CPUs spent", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
     public void MissingSectionsNeverThrowAndAreReported()
     {
         var a = Fresh(r => r.Tables.RemoveAll(t => t.TitleStartsWith("Load Profile") || t.TitleStartsWith("Time Model") || t.TitleStartsWith("SQL ordered by Elapsed")));
@@ -110,6 +125,9 @@ public class IntelligenceTests
         var groups = RootCauseAnalyzer.Link(ctx, [wait, sql], []);
         var g = Assert.Single(groups);
         Assert.Equal("Row lock contention", g.Title);
+        Assert.Contains("Next check", g.Summary);
+        Assert.Contains("Fix first", g.Summary);
+        Assert.Contains("Confidence", g.Summary);
         Assert.Equal(["F002"], wait.RelatedIds);
         Assert.Equal(["F001"], sql.RelatedIds);
     }
