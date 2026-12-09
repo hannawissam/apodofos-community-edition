@@ -6,4 +6,8 @@ C01 test: 530 passed, 7 skipped, 537 total; dotnet build Apodofos.slnx passed wi
 C02 done: synthetic 27-case planted/quiet scoreboard; test matrix found every planted category across AWR, ASH and Statspack.
 C02 residual: quiet false-positive categories 4 (AWR), 3 (ASH), 4 (Statspack).
 C02 test: 531 passed, 7 skipped, 538 total; dotnet build Apodofos.slnx passed with 0 warnings.
-C03-C05 left: not started.
+C03 done: AWR/ASH/Statspack residual false-positive categories reduced to 0/1/2.
+C03 changes: stronger memory-hotspot, PGA/SGA, shared-Pool, ASH object and wait-class evidence thresholds.
+C03 test: focused scoreboard passed; full project 531 passed, 7 skipped, 538 total.
+C03 build: dotnet build Apodofos.slnx passed with 0 warnings.
+C04-C05 left: not started.

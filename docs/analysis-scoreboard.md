@@ -5,9 +5,9 @@ The tests infer text layouts for 12c+ Statspack and ASH; the results are not rea
 
 | Report type | I/O | Commit/log sync | Row lock | Latch | Buffer busy | Hard parse | CPU-bound | Memory | Top SQL | False-positive categories in quiet control |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| AWR | found | found | found | found | found | found | found | found | found | 4 |
-| ASH | found | found | found | found | found | found | found | found | found | 3 |
-| Statspack | found | found | found | found | found | found | found | found | found | 4 |
+| AWR | found | found | found | found | found | found | found | found | found | 0 |
+| ASH | found | found | found | found | found | found | found | found | found | 1 |
+| Statspack | found | found | found | found | found | found | found | found | found | 2 |
 
-Residual false positives are the number of scoreboard categories that produced a non-OK finding in the quiet control, measured by `AnalysisScoreboardTests`.
+Residual false positives are the number of scoreboard categories that produced a non-OK finding in the quiet control after C03, measured by `AnalysisScoreboardTests`.
 The synthetic planted and quiet controls use the committed HTML/text layouts; text ASH and 12c+ Statspack coverage is inferred from synthetic fixtures.

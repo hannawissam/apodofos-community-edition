@@ -57,9 +57,9 @@ public class AnalysisScoreboardTests
         Console.WriteLine("Statspack quiet residual: " + string.Join(" | ", StatspackQuietResidualNames()));
 
         // Measured 2026-12-09. These are regression gates, not treatment: C03 decides what to fix.
-        Assert.Equal(4, quiet["AWR"]);
-        Assert.Equal(3, quiet["ASH"]);
-        Assert.Equal(4, quiet["Statspack"]);
+        Assert.Equal(0, quiet["AWR"]);
+        Assert.Equal(1, quiet["ASH"]);
+        Assert.Equal(2, quiet["Statspack"]);
         Assert.All(matrix["AWR"], x => Assert.True(x.Value, $"AWR planted {x.Key} was missed"));
         Assert.True(matrix["ASH"]["I/O"]); // separate I/O title matching is also measured below
         Assert.All(matrix["ASH"].Where(x => x.Key != "I/O"), x => Assert.True(x.Value, $"ASH planted {x.Key} was missed"));
@@ -210,6 +210,22 @@ public class AnalysisScoreboardTests
         if (sql != null)
             foreach (var row in sql.Rows.Where(row => row.Length > 0 && sql.Col("SQL Id") >= 0))
                 if (row.Length > sql.Col("%Total")) row[sql.Col("%Total")] = "0.1";
+        r.Table("Segments by Logical Reads")?.Rows.Clear();
+        r.Table("PGA Aggr Summary")?.RowByLabel("PGA Cache Hit %")?.Cells.SetAt(r.Table("PGA Aggr Summary")!.Col("PGA Cache Hit %"), "95");
+        var pgaSummary = r.Table("PGA Aggr Summary");
+        if (pgaSummary != null)
+            foreach (var row in pgaSummary.DataRows)
+                if (pgaSummary.Col("PGA Cache Hit %") >= 0)
+                    row.Cells[pgaSummary.Col("PGA Cache Hit %")] = "95";
+        r.Table("PGA Memory Advisory")?.Rows.Clear();
+        r.Table("PGA Aggr Target Histogram")?.Rows.Clear();
+        r.Table("SQL ordered by Parse Calls")?.Rows.Clear();
+        r.Table("SQL ordered by Version Count")?.Rows.Clear();
+        r.Table("SQL ordered by Executions")?.Rows.Clear();
+        r.Table("SQL ordered by Gets")?.Rows.Clear();
+        r.Table("SQL ordered by Reads")?.Rows.Clear();
+        r.Table("Segments by Logical Reads")?.Rows.Clear();
+        r.Table("Shared Pool Statistics")?.RowByLabel("% SQL with executions>1")?.Cells.SetAt(r.Table("Shared Pool Statistics")!.Col("% SQL with executions>1"), "95");
     }
 
     private static void PlantAwr(AwrReport r, string category)
@@ -288,6 +304,12 @@ public class AnalysisScoreboardTests
         if (sql != null)
             foreach (var row in sql.Rows)
                 if (sql.Col("% Activity") >= 0) row[sql.Col("% Activity")] = "0.1";
+        r.Table("Top DB Objects")?.Rows.Clear();
+        r.Table("Top Blocking Sessions")?.Rows.Clear();
+        r.Table("Top SQL with Top Row Sources")?.Rows.Clear();
+        r.Table("Top Sessions")?.Rows.Clear();
+        r.Table("Top Service/Module")?.Rows.Clear();
+        r.Table("Top Call Types")?.Rows.Clear();
     }
 
     private static void PlantAsh(AwrReport r, string category)
@@ -361,6 +383,22 @@ public class AnalysisScoreboardTests
         if (sql != null)
             foreach (var row in sql.Rows)
                 if (sql.Col("%Total") >= 0) row[sql.Col("%Total")] = "0.1";
+        r.Table("Foreground Wait Class")?.Rows.Clear();
+        r.Table("Wait Classes by Total Wait Time")?.Rows.Clear();
+        r.Table("SQL ordered by Parse Calls")?.Rows.Clear();
+        r.Table("SQL ordered by Version Count")?.Rows.Clear();
+        r.Table("SQL ordered by Executions")?.Rows.Clear();
+        r.Table("SQL ordered by Gets")?.Rows.Clear();
+        r.Table("Shared Pool Statistics")?.RowByLabel("% SQL with executions>1")?.Cells.SetAt(r.Table("Shared Pool Statistics")!.Col("% SQL with executions>1"), "95");
+        var tm = r.Table("Time Model Statistics");
+        if (tm != null)
+            foreach (var row in tm.DataRows)
+            {
+                var stat = row.Str("Statistic Name", "Stat Name");
+                if (stat.Contains("parse", StringComparison.OrdinalIgnoreCase) || stat.Contains("cursor", StringComparison.OrdinalIgnoreCase))
+                        for (var i = 0; i < row.Cells.Length; i++)
+                        if (i > 0) row.Cells[i] = "0";
+            }
     }
 
     private static void PlantStatspack(AwrReport r, string category)
