@@ -520,7 +520,12 @@ public sealed class WaitEventRules : IRule
         });
 
         // Classes with a big share but no event-level finding (e.g. many small events in one class).
-        foreach (var c in classes.Where(c => c.Pct >= 10 && !c.Name.Equals("DB CPU", StringComparison.OrdinalIgnoreCase)))
+        foreach (var c in classes.Where(c =>
+            c.Pct >= (c.Name.Equals("User I/O", StringComparison.OrdinalIgnoreCase) ? 20
+                    : c.Name.Equals("Concurrency", StringComparison.OrdinalIgnoreCase) ? 20
+                    : c.Name.Equals("Application", StringComparison.OrdinalIgnoreCase) ? 15
+                    : 25)
+            && !c.Name.Equals("DB CPU", StringComparison.OrdinalIgnoreCase)))
         {
             var covered = ctx.Findings.Any(f => f.Category == "Wait events" && f.Evidence.Any(e => e.Label == "Wait class" && e.Value.Equals(c.Name, StringComparison.OrdinalIgnoreCase)));
             if (covered) continue;

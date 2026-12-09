@@ -232,7 +232,7 @@ public sealed class IoAndMemoryRules : IRule
         var twice = adv != null ? Nearest(adv, "Size Factr", 2.0) : null;
         var twiceHit = twice?.Num("Estd PGA Cache Hit %");
 
-        if (hit is < 90 || overalloc > 0 || multiPass >= 10 || (twiceHit - curHit) >= 5)
+        if (hit is < 75 || overalloc > 0 || multiPass >= 10 || (twiceHit - curHit) >= 8)
         {
             var current = ctx.Param("pga_aggregate_target");
             ctx.Add(new Finding
@@ -272,7 +272,7 @@ public sealed class IoAndMemoryRules : IRule
         var bigTime = bigger.Value.Num("Est DB Time (s)");
         if (curTime is not > 0 || bigTime is null) return;
         var gain = (1 - bigTime.Value / curTime.Value) * 100;
-        if (gain < 10) return;
+        if (gain < 25) return;
         ctx.Add(new Finding
         {
             Severity = SeverityMath.ForLoad(ctx, gain >= 25 ? Severity.Medium : Severity.Low),
@@ -297,7 +297,7 @@ public sealed class IoAndMemoryRules : IRule
         if (sp == null) return;
         var sqlExec = sp.RowByLabel("% SQL with executions>1");
         var pctReuse = sqlExec?.Num("End") ?? sqlExec?.NumAt(2);
-        if (pctReuse is < 70)
+        if (pctReuse is < 40)
         {
             ctx.Add(new Finding
             {

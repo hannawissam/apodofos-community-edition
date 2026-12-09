@@ -414,7 +414,9 @@ public sealed class LoadAndEfficiencyRules : IRule
 
         if (!ctx.Findings.Any(f => f.Category == "Parsing" && f.Severity <= Severity.Medium))
         {
-            Flag("hard parse elapsed time", 5, Severity.Medium, "Compiling new SQL takes a noticeable share of time",
+            var hardParsesPerSec = ctx.LoadPerSec("Hard parses (SQL)", "Hard parses");
+            if (hardParsesPerSec is >= 5)
+                Flag("hard parse elapsed time", 5, Severity.Medium, "Compiling new SQL takes a noticeable share of time",
                 "A noticeable part of database time is spent compiling (hard parsing) SQL statements.",
                 "Time spent compiling is time not spent doing useful work.",
                 ["Use bind variables.", "Check for invalidations (statistics gathering, DDL) during busy hours."], [D.CursorSharing, D.SharedPool]);

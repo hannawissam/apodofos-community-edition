@@ -183,7 +183,10 @@ public sealed class HotspotRules : IRule
         var seg = ctx.Report.Table("Segments by Logical Reads");
         var gets = ctx.Report.Table("SQL ordered by Gets");
         if (seg == null || seg.Rows.Count == 0) return;
-        var hot = seg.DataRows.Where(r => (r.Num("%Total") ?? 0) >= 10).Take(3).ToList();
+        // A concentrated memory-read hotspot is actionable evidence, not a mild imbalance.
+        // Keep the floor at 50% so a 30-40% segment share does not become a top tuning target
+        // unless another wait or SQL section corroborates it.
+        var hot = seg.DataRows.Where(r => (r.Num("%Total") ?? 0) >= 50).Take(3).ToList();
         if (hot.Count == 0) return;
         var first = hot[0];
         var pct = first.Num("%Total") ?? 0;
