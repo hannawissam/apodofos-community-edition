@@ -23,3 +23,8 @@ C06 build: publish.ps1 and tools/publish-linux.ps1 preserve provider discovery a
 C06 validation: container build/tests and fixture output comparison recorded in docs/linux-build.md.
 C06 test: Linux SDK container: 531 passed, 7 skipped; 24 text/HTML/JSON fixture outputs matched Windows.
 C06 left: C07 Linux browser shell not started.
+C07 done: added `src/Apodofos.Local` loopback Kestrel browser shell, shared host session, one-time token and browser upload/export bridge.
+C07 security: wrong-token and loopback-address tests cover rejected requests; strict headers and 64 MiB upload limit are enabled.
+C07 test: build passed with 0 warnings; full project 539 passed, 7 skipped (546 total).
+C07 Linux: SDK 11 container built and ran the local shell; container full-test project passed 539, skipped 7.
+C07 left: C08 Linux packaging not started.
