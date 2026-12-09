@@ -10,4 +10,7 @@ C03 done: AWR/ASH/Statspack residual false-positive categories reduced to 0/1/2.
 C03 changes: stronger memory-hotspot, PGA/SGA, shared-Pool, ASH object and wait-class evidence thresholds.
 C03 test: focused scoreboard passed; full project 531 passed, 7 skipped, 538 total.
 C03 build: dotnet build Apodofos.slnx passed with 0 warnings.
-C04-C05 left: not started.
+C04 done: 8 committed fixtures; text, HTML and JSON outputs regenerated and compared with pre-C01 baseline.
+C04 findings: 26 changes (21 related-evidence/root-cause updates, 5 removals); all intended, none unintended.
+C04 test: 531 passed, 7 skipped, 538 total; build passed with 0 warnings.
+C04 desktop: debug app loaded synthetic AWR fixture. C05 left: not started.
