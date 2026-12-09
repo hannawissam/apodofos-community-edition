@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Apodofos.Core\Apodofos.Core.csproj" />
     <ProjectReference Include="..\..\src\Apodofos.Host\Apodofos.Host.csproj" />
+    <ProjectReference Include="..\..\src\Apodofos.Local\Apodofos.Local.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\EXAMPLES\*.html" Link="Examples\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
