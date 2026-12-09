@@ -45,15 +45,19 @@ Free software under **AGPL-3.0-only**, no warranty. The name and logo are not co
 
 ## Release history
 
-### 1.3.0 (2026-12-09), Linux release
-- **Linux command line and browser shell.** Linux x64 and ARM64 packages include a self-contained `apodofos-report` CLI and `apodofos-local` browser shell. The Linux shell listens only on loopback, requires a per-process token, limits browser uploads to 64 MiB and reuses the same embedded offline dashboard and host behaviour as the desktop application.
-- **Linux packaging automation.** Windows and Linux users can build unsigned tar.gz packages locally or through Docker/Podman; the packages include a launcher, desktop entry, icon and SHA-256 checksums. A GitHub Actions workflow runs Linux packaging only manually or for tags.
-- **Conservative analysis remains in this release.** Host I/O, Statspack confidence, memory, object, shared-pool and wait evidence use stronger correlation and missing-detail handling. Synthetic regression coverage covers the main planted and quiet cases for AWR, ASH and Statspack.
+### 1.3.0 (2026-12-09), better analysis and Linux
+Versions 1.2.0 and 1.3.0 were prepared together; 1.2.0 was never published, so everything is in this release.
 
-### 1.2.0 (2026-12-09), more conservative offline analysis
-- **Analysis checks now use stronger evidence.** Host I/O findings require corroborating database User I/O evidence, legacy Statspack latch and buffer-busy findings lower confidence when detail is missing, and AWR, ASH and Statspack checks use stronger memory, object, shared-pool and wait evidence.
-- **Related findings explain the next step more clearly.** Root-cause summaries now include a next check, the lead confidence and a Fix first action, so correlated findings are easier to investigate and prioritize.
-- **Synthetic regression coverage added for the three report types.** A synthetic scoreboard verifies the principal I/O, commit, row-lock, latch, buffer-busy, parsing, CPU, memory and top-SQL categories and records residual false positives. Text ASH and 12c+ Statspack layouts remain inferred from synthetic fixtures rather than broad real-corpus validation.
+**Analysis (AWR, ASH, Statspack)**
+- **Fewer false alarms, stronger evidence.** A host I/O finding now needs matching User I/O wait evidence in the database; wait-class, hard-parse and hot-segment findings need a higher share of the time before they are raised; shared-pool, SGA and PGA advice keeps its usual thresholds.
+- **Statspack findings state their limits.** Latch and buffer-busy findings from legacy Statspack layouts that lack detail now get a lower confidence and a data-quality note instead of looking certain.
+- **Related findings explain the next step.** Root-cause summaries show the next check, the lead finding's confidence and a "Fix first" action, so correlated findings are easier to investigate and prioritise.
+- **Tested against planted problems.** A synthetic scoreboard plants I/O, commit, row-lock, latch, buffer-busy, hard-parse, CPU, memory and top-SQL problems in AWR, ASH and Statspack reports, and checks quiet reports for false alarms; a regression record compares every finding before and after. Text ASH and 12c+ Statspack layouts remain inferred from documented structure and synthetic fixtures, not from a broad set of real reports.
+
+**Linux**
+- **Linux x64 and ARM64 command line** (`apodofos-report`): self-contained, no .NET install needed.
+- **Linux browser shell** (`apodofos-local`): serves the same offline dashboard on loopback only (127.0.0.1) with a random per-process token, browser file upload (up to 64 MiB) and local exports. It makes no network request for reports or analysis.
+- **tar.gz packages** with launcher, desktop entry, icon, licences and SHA-256 checksums. They are unsigned.
 
 **Version 1.0.7 is the first official public release of Apodofos Report Analyzer.** Versions 1.0.0 to 1.0.6 were test builds, published on 2026-11-19 and 2026-11-20 while the product was being finalised. They are kept for the record, are marked as pre-releases on GitHub, and should not be used: install 1.0.7 or later.
 
