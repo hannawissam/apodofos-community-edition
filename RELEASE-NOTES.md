@@ -16,7 +16,7 @@ Apodofos™ is a trademark of Wissam HANNA (French trade mark application no. 53
 
 ### What the analysis gives you
 - **Plain-English findings** for non-DBAs (what is wrong, why it matters, what to do) with a **Technical** view for DBAs, evidence from the report, and a search box, severity filters, expand/collapse all and a root-cause filter.
-- A **confidence level** and data-quality note on every finding, and related findings grouped by **root cause**.
+- A **confidence level** and data-quality note on every finding, with cross-checking evidence and related findings grouped by **root cause**. Correlated evidence and missing-detail warnings can raise or lower confidence instead of presenting uncertain checks as certain.
 - A **Fix first** plan: actions ranked by expected payoff, with impact, effort, risk and confidence.
 - A **health score** (0 to 100), KPI tiles and a severity summary. The score is shown as "not reliable" instead of a grade when the data cannot support it (a very short window, a truncated file, misread numbers).
 - A **rules engine** based on the Oracle performance method: DB time, wait events, CPU, parsing and cursor sharing, SQL, I/O, memory advisories, redo and undo, resource limits, parameters, ASH hot spots and the Statspack equivalents. Each rule has an evidence-based threshold, an official documentation reference and ready-to-run Oracle 19c SQL with cautions.
@@ -42,6 +42,11 @@ Apodofos™ is a trademark of Wissam HANNA (French trade mark application no. 53
 Free software under **AGPL-3.0-only**, no warranty. The name and logo are not covered by the licence (see TRADEMARK.md). A separate Professional Edition is planned (more Oracle analyses and more database engines); it is not available yet and nothing about its date, price or terms has been announced.
 
 ## Release history
+
+### 1.2.0 (2026-12-09), more conservative offline analysis
+- **Analysis checks now use stronger evidence.** Host I/O findings require corroborating database User I/O evidence, legacy Statspack latch and buffer-busy findings lower confidence when detail is missing, and AWR, ASH and Statspack checks use stronger memory, object, shared-pool and wait evidence.
+- **Related findings explain the next step more clearly.** Root-cause summaries now include a next check, the lead confidence and a Fix first action, so correlated findings are easier to investigate and prioritize.
+- **Synthetic regression coverage added for the three report types.** A synthetic scoreboard verifies the principal I/O, commit, row-lock, latch, buffer-busy, parsing, CPU, memory and top-SQL categories and records residual false positives. Text ASH and 12c+ Statspack layouts remain inferred from synthetic fixtures rather than broad real-corpus validation.
 
 **Version 1.0.7 is the first official public release of Apodofos Report Analyzer.** Versions 1.0.0 to 1.0.6 were test builds, published on 2026-11-19 and 2026-11-20 while the product was being finalised. They are kept for the record, are marked as pre-releases on GitHub, and should not be used: install 1.0.7 or later.
 

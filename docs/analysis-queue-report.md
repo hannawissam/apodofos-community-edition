@@ -14,3 +14,7 @@ C04 done: 8 committed fixtures; text, HTML and JSON outputs regenerated and comp
 C04 findings: 26 changes (21 related-evidence/root-cause updates, 5 removals); all intended, none unintended.
 C04 test: 531 passed, 7 skipped, 538 total; build passed with 0 warnings.
 C04 desktop: debug app loaded synthetic AWR fixture. C05 left: not started.
+C05 done: proposed 1.2.0 and bumped the release script's version source to 1.2.0.
+C05 release: release notes and All features describe the evidence, confidence and synthetic coverage changes.
+C05 notices: package references are unchanged; THIRD-PARTY-NOTICES remains accurate, with no new third-party dependency.
+C05 test: dotnet build passed with 0 warnings; dotnet test passed 531, skipped 7 (538 total).
