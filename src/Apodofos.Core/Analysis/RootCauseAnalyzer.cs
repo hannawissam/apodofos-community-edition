@@ -75,7 +75,10 @@ internal static class RootCauseAnalyzer
                     ImpactPct = Math.Round(Math.Clamp(symptoms.Max(f => f.Impact), 0, 100), 1),
                     Title = th.Title,
                     FindingIds = list.OrderBy(m => m.F.Severity).ThenByDescending(m => m.F.Impact).Select(m => m.F.Id).ToList(),
-                    Summary = $"{list.Count} findings point to the same cause: {th.Chain}. Fixing the cause should clear several symptoms at once."
+                    Summary = $"{list.Count} findings point to the same cause: {th.Chain}. " +
+                              $"Next check: review the evidence behind '{lead.Title}'. " +
+                              $"Fix first: {(lead.Recommendations.Count > 0 ? lead.Recommendations[0] : "review the lead finding and confirm the cause")}. " +
+                              $"Confidence: {lead.Confidence}."
                 };
                 groups.Add(g);
                 foreach (var (f, _) in list)

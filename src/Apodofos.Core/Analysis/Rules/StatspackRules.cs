@@ -216,6 +216,13 @@ public sealed class StatspackWaitRules : IRule
     {
         var existing = ctx.Findings.FirstOrDefault(x => x.Category == "Wait events" && x.Title.Contains($"'{eventName}'", StringComparison.OrdinalIgnoreCase));
         if (existing == null) { ctx.Add(f); return; }
+        if (f.Confidence > existing.Confidence) existing.Confidence = f.Confidence;
+        if (!string.IsNullOrWhiteSpace(f.DataQuality))
+        {
+            existing.DataQuality = string.IsNullOrWhiteSpace(existing.DataQuality)
+                ? f.DataQuality
+                : string.Join("; ", existing.DataQuality, f.DataQuality);
+        }
         existing.Evidence.AddRange(f.Evidence.Skip(1));
         existing.Technical = (existing.Technical + " " + f.Technical).Trim();
         existing.Recommendations.InsertRange(0, f.Recommendations.Where(r => !existing.Recommendations.Contains(r)));
@@ -233,11 +240,14 @@ private static void LegacyLatch(AnalysisContext ctx, AwrTable fg)
         var sleeps = ctx.Report.Table("Latch Sleep Breakdown");
         var top = sleeps?.DataRows.OrderByDescending(r => r.Num("Sleeps") ?? 0).Take(3).Where(r => (r.Num("Sleeps") ?? 0) > 0).ToList() ?? [];
         var names = top.Select(r => r.Str("Latch Name")).ToList();
+        var lowDetail = names.Count == 0;
         AddOrMerge(ctx, "latch free", new Finding
         {
             Severity = SeverityMath.ForLoad(ctx, SeverityMath.FromDbTimePct(pct)),
             Category = "Statspack",
             Impact = pct,
+            Confidence = lowDetail ? Confidence.Low : Confidence.High,
+            DataQuality = lowDetail ? "Latch sleep detail is missing or empty, so the object and fix are not determined." : "",
             Title = $"'latch free' took {P(pct)} of database time" + (names.Count > 0 ? $", mostly the '{names[0]}' latch" : ""),
             Plain = "Sessions queued for an internal memory lock (a latch) that protects a shared structure. Releases before Oracle 10g do not say which latch in the wait event name; the 'Latch Sleep Breakdown' section does.",
             WhyItMatters = "Latch queues grow quickly under load: the more sessions wait, the more CPU they burn spinning, and response time degrades faster than the load increases.",
@@ -280,6 +290,8 @@ private static void LegacyLatch(AnalysisContext ctx, AwrTable fg)
             Severity = SeverityMath.ForLoad(ctx, SeverityMath.FromDbTimePct(pct)),
             Category = "Statspack",
             Impact = pct,
+            Confidence = hasClass ? Confidence.High : Confidence.Low,
+            DataQuality = hasClass ? "" : "Block-class detail is missing or empty, so the object and fix are not determined.",
             Title = $"'buffer busy waits' took {P(pct)} of database time" + (hasClass ? $" (block class '{cls}')" : ""),
             Plain = "Sessions waited because another session was using the same data block. In this Statspack release the wait event does not say what kind of block it was, so the 'Buffer Wait Statistics' section is needed to tell.",
             WhyItMatters = "Everybody touching the same hot block is serialised behind one session, which caps throughput no matter how powerful the server is.",

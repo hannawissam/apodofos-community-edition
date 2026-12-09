@@ -177,6 +177,7 @@ public sealed class LoadAndEfficiencyRules : IRule
         var wio = host.FirstRow().Val("%WIO");
         if (wio is not > 20) return;
         var userIo = RuleHelpers.WaitClassPct(ctx, "User I/O") ?? 0;
+        if (userIo < 10) return;
         ctx.Add(new Finding
         {
             Severity = SeverityMath.ForLoad(ctx, wio >= 40 ? Severity.Medium : Severity.Low),

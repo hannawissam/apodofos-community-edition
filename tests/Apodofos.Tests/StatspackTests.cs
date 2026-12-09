@@ -262,6 +262,24 @@ public class StatspackTests
     }
 
     [Fact]
+    public void LegacyWaitDetailsMissingLowerConfidenceAndExplainWhatIsMissing()
+    {
+        var report = Parse(Text10g);
+        report.Tables.RemoveAll(t =>
+            t.TitleStartsWith("Latch Sleep Breakdown") ||
+            t.TitleStartsWith("Buffer Wait Statistics"));
+
+        var a = AnalysisEngine.Analyze(report);
+        var latch = Assert.Single(a.Findings, f => f.Title.Contains("'latch free'"));
+        Assert.Equal(Confidence.Low, latch.Confidence);
+        Assert.Contains("Latch sleep detail", latch.DataQuality, StringComparison.OrdinalIgnoreCase);
+
+        var bufferBusy = Assert.Single(a.Findings, f => f.Title.Contains("'buffer busy waits'"));
+        Assert.Equal(Confidence.Low, bufferBusy.Confidence);
+        Assert.Contains("Block-class detail", bufferBusy.DataQuality, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void IdleTopEventAndMissingSegmentsAreExplained()
     {
         var a = Analyze(Text10g);
