@@ -29,6 +29,8 @@ Apodofos™ is a trademark of Wissam HANNA (French trade mark application no. 53
 ### The application
 - **Desktop app** for Windows 10/11 (WinForms and WebView2): the original report with jump-to-section links beside the analysis, light and dark themes, a recent-files list, drag and drop, remembered window position, Save HTML, Print, an About box and the version in the title bar and the About box.
 - **Command line** `apodofos-report <report> [--text] [--html out.html] [--json out.json] [--script out.sql]`, `--version`, `--license`, `--help`, with documented exit codes, for automation. The former command name `apodofos` still works (the installer and the portable zip include a small forwarding file).
+- **Linux x64 and ARM64 builds**: self-contained `linux-x64` and `linux-arm64` command-line directories, tar.gz packages, launchers, desktop entries and SHA-256 checksums. Linux packaging is available locally or through Docker/Podman and a manual/tag-only GitHub Actions workflow.
+- **Linux browser shell** `apodofos-local`: serves the same embedded dashboard on loopback-only `127.0.0.1`, with a random per-process token, browser file upload, local exports and no report or analysis network requests.
 - **Print and PDF report**: Print (and Ctrl+P) always produce one complete, formatted report, whichever tab is open: cover, overall health, key numbers (every tile), the Fix first plan, root causes, every finding with evidence, steps, SQL and numbered documentation citations, all charts, top SQL, the list of referenced Oracle documentation and the report facts, with the application version on the cover and in the page footer. **Save PDF** writes it as a PDF file (A4, page numbers) without going through a print dialog.
 - **Exports**: a self-contained interactive HTML dashboard, JSON, a SQL script and the PDF report.
 - **Installer and portable zip**: an MSI (per user only, no administrator rights needed, in-place upgrades, and an uninstall that removes everything it put on the machine, settings included) and a portable zip with the CLI in the `cli` folder, both self-contained (no .NET install). SHA-256 checksums are published with every release. The files are not code-signed yet, so Windows SmartScreen may warn.
@@ -42,6 +44,11 @@ Apodofos™ is a trademark of Wissam HANNA (French trade mark application no. 53
 Free software under **AGPL-3.0-only**, no warranty. The name and logo are not covered by the licence (see TRADEMARK.md). A separate Professional Edition is planned (more Oracle analyses and more database engines); it is not available yet and nothing about its date, price or terms has been announced.
 
 ## Release history
+
+### 1.3.0 (2026-12-09), Linux release
+- **Linux command line and browser shell.** Linux x64 and ARM64 packages include a self-contained `apodofos-report` CLI and `apodofos-local` browser shell. The Linux shell listens only on loopback, requires a per-process token, limits browser uploads to 64 MiB and reuses the same embedded offline dashboard and host behaviour as the desktop application.
+- **Linux packaging automation.** Windows and Linux users can build unsigned tar.gz packages locally or through Docker/Podman; the packages include a launcher, desktop entry, icon and SHA-256 checksums. A GitHub Actions workflow runs Linux packaging only manually or for tags.
+- **Conservative analysis remains in this release.** Host I/O, Statspack confidence, memory, object, shared-pool and wait evidence use stronger correlation and missing-detail handling. Synthetic regression coverage covers the main planted and quiet cases for AWR, ASH and Statspack.
 
 ### 1.2.0 (2026-12-09), more conservative offline analysis
 - **Analysis checks now use stronger evidence.** Host I/O findings require corroborating database User I/O evidence, legacy Statspack latch and buffer-busy findings lower confidence when detail is missing, and AWR, ASH and Statspack checks use stronger memory, object, shared-pool and wait evidence.

@@ -1,4 +1,4 @@
-# Releasing Apodofos Report Analyzer (Windows x64)
+# Releasing Apodofos Report Analyzer (Windows x64 and Linux)
 
 `release.ps1` at the repository root produces everything under `artifacts/release/` (git-ignored):
 

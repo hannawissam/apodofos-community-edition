@@ -33,3 +33,8 @@ C08 packaging: tools/package-linux.ps1 supports local SDK and Docker/Podman; man
 C08 docs: README, release, privacy and third-party notices describe Linux packages and the loopback shell accurately.
 C08 test: build 539-pass project with 0 warnings; tests 539 passed, 7 skipped.
 C08 package: linux-x64 and linux-arm64 tar.gz archives, desktop entries, icons and SHA-256 checksums verified.
+C09 done: proposed 1.3.0 for the combined analysis and Linux release, and bumped Directory.Build.props.
+C09 release: release notes and application/docs describe Linux CLI, loopback browser shell and tar.gz packages.
+C09 privacy: offline claims remain limited to application processes; Linux shell is loopback-only and makes no report network requests.
+C09 notices: third-party notice table now identifies ASP.NET Core/Kestrel in the .NET runtime for the Linux shell.
+C09 test: dotnet build passed with 0 warnings; tests passed 539, skipped 7 (546 total).

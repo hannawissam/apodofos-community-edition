@@ -31,7 +31,7 @@ Open a report and get, side by side:
   redo/undo, resource limits, parameters, ASH hot spots, Statspack equivalents). Rules are auto-discovered `IRule` classes.
 - Health score, KPI tiles, severity-ranked findings with evidence.
 - Exports: self-contained interactive HTML dashboard, JSON, SQL script, print/PDF.
-- Desktop app (WinForms + WebView2) and a command line tool for automation.
+- Desktop app (WinForms + WebView2) for Windows, plus a command-line tool and loopback browser shell for Windows and Linux.
 
 ## Requirements
 - Windows 10/11 and the Microsoft Edge WebView2 Evergreen runtime (included with Windows 11 and Edge) for the desktop app.
@@ -82,7 +82,7 @@ non-affiliation notices.
 - Thresholds are general guidance, not a substitute for knowing your workload. Findings carry a confidence level for a
   reason; treat low-confidence items as questions to check.
 - Reports are static snapshots: the tool cannot see anything the report does not contain.
-- Windows only for the desktop app. HTML export works in any modern browser.
+- The desktop app requires Windows 10/11. The CLI and loopback browser shell support Windows and Linux.
 - AWR, ASH and ADDM need the Oracle Diagnostics Pack, and SQL Tuning Advisor needs the Tuning Pack. Check your licence
   entitlement before running the suggested SQL; test every change outside production.
 
