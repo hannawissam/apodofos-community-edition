@@ -36,7 +36,7 @@ public sealed record ProductInfo(string Name, string Edition, string Slug, strin
 
     public string DefaultDataDirectory => DataDirectory(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 
-    /// <summary>"Apodofos Report Analyzer 1.1.0 (Community Edition)"; the Professional product name already says so.</summary>
+    /// <summary>The product name and version as one line, e.g. "Apodofos Report Analyzer 1.1.0 (Community Edition)".</summary>
     public string VersionLine(string version) =>
         string.Equals(Edition, "Community", StringComparison.Ordinal) ? $"{Name} {version} (Community Edition)" : $"{Name} {version}";
 }

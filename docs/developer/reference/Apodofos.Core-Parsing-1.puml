@@ -10,10 +10,10 @@ class AshInfoExtractor {
   static double? ParseMinutes(string? text)
 }
 class AshReportLoader {
-  static AwrReport LoadContent(string content, string sourceName
+  static AwrReport LoadContent(string content, string sourceName = "")
 }
 class AshTextParser {
-  static AwrReport Parse(string text, string sourcePath
+  static AwrReport Parse(string text, string sourcePath = "")
 }
 class Col <<record>> {
   (int Start, int End)
@@ -22,7 +22,7 @@ class Tok <<record>> {
   (int Start, string Text)
 }
 class AwrHtmlParser {
-  static AwrReport Parse(string html, string sourcePath
+  static AwrReport Parse(string html, string sourcePath = "")
   static string Clean(string? raw)
 }
 class AwrInfoExtractor {
@@ -32,7 +32,7 @@ class AwrFormatException {
 }
 class AwrReportLoader {
   static AwrReport LoadFile(string path)
-  static AwrReport LoadContent(string content, string sourceName
+  static AwrReport LoadContent(string content, string sourceName = "")
 }
 AshReportLoader --> AshInfoExtractor
 AshReportLoader --> AshTextParser

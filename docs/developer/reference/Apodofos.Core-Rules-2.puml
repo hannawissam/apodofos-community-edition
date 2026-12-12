@@ -38,7 +38,7 @@ class RuleHelpers {
   static string Txt(this AwrRow r, params string[] columns)
   static string Clean(string? s)
   static (int Major, int Minor) Version(AnalysisContext ctx)
-  static bool AtLeast(AnalysisContext ctx, int major, int minor
+  static bool AtLeast(AnalysisContext ctx, int major, int minor = 0)
   static bool IsPdbReport(AnalysisContext ctx)
   static bool IsEbsSeededOwner(AnalysisContext ctx, string? owner)
   static bool IsIotIndexName(string? name)

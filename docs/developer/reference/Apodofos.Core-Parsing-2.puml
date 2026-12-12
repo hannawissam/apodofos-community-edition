@@ -5,7 +5,7 @@ skinparam classAttributeIconSize 0
 skinparam shadowing false
 left to right direction
 class AwrTextParser {
-  static AwrReport Parse(string text, string sourcePath
+  static AwrReport Parse(string text, string sourcePath = "")
   static List<string> BuildHeaders(List<List<Token>> headingLines, Li...
   static List<Token> Tokens(string line)
   static bool IsDashRuler(string line)

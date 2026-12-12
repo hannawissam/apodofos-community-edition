@@ -94,6 +94,9 @@ Enforces docs/coverage-matrix.md: every section a parser produces is classified 
 Keeps docs/developer/reference in step with the source: run python tools/make-documentation.py when this fails.
 
 - `void Class_reference_lists_every_type_and_nothing_that_is_gone()`
+- `void No_member_signature_in_the_class_reference_is_cut_off()`
+- `void The_developer_documentation_is_about_the_Community_Edition_only()`
+- `void Every_user_interface_function_is_described_and_listed()`
 
 ## DocCatalogTests
 
@@ -311,7 +314,7 @@ Number-format handling: the same report rendered in US, German, French (NBSP and
 *class* in `tests/Apodofos.Tests/ParsingTests.cs`
 
 - `static string Dir`
-- `static IEnumerable<string> ExampleFiles(string pattern`
+- `static IEnumerable<string> ExampleFiles(string pattern = "*.html")`
 - `static bool HasExamples`
 - `static string Ebs`
 - `static string Db11`
@@ -401,7 +404,7 @@ Product identity ("Apodofos" is the brand, a product is "Apodofos <Tool>"), the 
 - `void WindowTitleAndDialogsUseTheProductName()`
 - `void OldFlatSettingsMoveIntoTheProductFolderExactlyOnce()`
 - `void AnotherProductsFolderInsideTheBrandFolderIsNeverTouched()`
-- `void TheProfessionalEditionStartsFreshAndLeavesTheOldSettingsToCommunity()`
+- `void AnotherEditionStartsFreshAndLeavesTheOldSettingsAlone()`
 - `void AnExistingNewFolderWithSettingsWinsAndOldFilesStayPut()`
 - `void FoldersOfThePreRenameProductNamesAreAdoptedWhenThereIsNothingFlat()`
 - `void MigrationNeverThrowsWhateverIsOnDisk()`
@@ -589,7 +592,7 @@ Synthetic (self-made, no third-party content) reports and the helper that re-ren
 - `static string Localise(string content, NumStyle style)` — Re-renders every US-formatted number of a report ("1,234.5") in style; keeps digit groups only where the original had them, and keeps fixed-width text columns aligned by trading the spaces in front of the number for the width it gained.
 - `static string ConvertToken(string tok, NumStyle style)`
 - `static string IndianGroups(string digits)`
-- `static string AwrHtml(Action<AwrOptions>? configure` — A made-up 19c-style AWR HTML report in US number format (60 minute window, 4 CPUs, DB time 120 minutes, a lock-wait problem plus an I/O-bound statement). Pass options to change single facts for regression tests.
+- `static string AwrHtml(Action<AwrOptions>? configure = null)` — A made-up 19c-style AWR HTML report in US number format (60 minute window, 4 CPUs, DB time 120 minutes, a lock-wait problem plus an I/O-bound statement). Pass options to change single facts for regression tests.
 
 ## RealTextLayoutTests
 
@@ -637,7 +640,7 @@ Renders parsed report tables in the layout of Oracle's awrrpt.sql text output (t
 
 *class* in `tests/Apodofos.Tests/ThirdParty.cs` — extends or implements FactAttribute
 
-- `ThirdPartyFactAttribute(ThirdPartyNeed need`
+- `ThirdPartyFactAttribute(ThirdPartyNeed need = ThirdPartyNeed.ExamplesFolder)`
 
 ## ThirdPartyNeed
 
@@ -652,7 +655,7 @@ Third-party Oracle sample reports (copyrighted by their owners) are git-ignored 
 
 *class* in `tests/Apodofos.Tests/ThirdParty.cs` — extends or implements TheoryAttribute
 
-- `ThirdPartyTheoryAttribute(ThirdPartyNeed need`
+- `ThirdPartyTheoryAttribute(ThirdPartyNeed need = ThirdPartyNeed.ExamplesFolder)`
 
 ## UiLayoutTests
 

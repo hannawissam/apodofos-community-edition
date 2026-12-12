@@ -116,7 +116,7 @@ public class ProductIdentityTests : IDisposable
     }
 
     [Fact]
-    public void TheProfessionalEditionStartsFreshAndLeavesTheOldSettingsToCommunity()
+    public void AnotherEditionStartsFreshAndLeavesTheOldSettingsAlone()
     {
         MakeOldInstallData();
         DataDirectoryMigration.Run(_root, Professional);
