@@ -47,6 +47,17 @@ public sealed class DeveloperDocumentationTests
             "Run: python tools/make-documentation.py\n" + string.Join("\n", problems.Order(StringComparer.Ordinal)));
     }
 
+    [Fact]
+    public void No_member_signature_in_the_class_reference_is_cut_off()
+    {
+        var cut = Directory.GetFiles(Path.Combine(Root(), "docs", "developer", "reference"), "*.md")
+            .SelectMany(f => File.ReadAllLines(f).Where(l => l.StartsWith("- `", StringComparison.Ordinal))
+                .Select(l => l.Split('`')[1]).Where(s => s.Count(c => c == '(') != s.Count(c => c == ')'))
+                .Select(s => $"{Path.GetFileName(f)}: {s}"))
+            .ToList();
+        Assert.True(cut.Count == 0, "Cut-off signatures:\n" + string.Join("\n", cut));
+    }
+
     private static readonly Regex OtherEdition = new(@"professional\s*(edition|product|build)|TheProfessional|\bPro edition\b|Apodofos\.Pro\b|Analyzer Professional", RegexOptions.IgnoreCase);
 
     [Fact]

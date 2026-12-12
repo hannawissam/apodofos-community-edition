@@ -7,10 +7,10 @@ left to right direction
 class NumberParser {
   static NumberConvention Current
   static bool HasScope
-  static IDisposable Use(NumberConvention convention, bool mixedDecimals
+  static IDisposable Use(NumberConvention convention, bool mixedDecim...
   static double? Parse(string? text)
   static double? Parse(string? text, NumberConvention convention)
-  static string Format(double v, string format
+  static string Format(double v, string format = "0.##")
   static double ParseOrZero(string? text)
   static double? ParseMinutes(string? text)
   static double? FirstNumberIn(string? text)
@@ -34,7 +34,7 @@ class StatspackNormalizer {
   static void Normalize(AwrReport report, string[] lines)
 }
 class StatspackTextParser {
-  static AwrReport Parse(string text, string sourcePath
+  static AwrReport Parse(string text, string sourcePath = "")
 }
 class Section <<record>> {
   (int Start, int End, string Raw)

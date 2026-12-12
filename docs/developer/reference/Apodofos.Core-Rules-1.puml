@@ -34,7 +34,7 @@ class AshHelpers {
   static bool IsCpu(string ev)
   static double Pct(AwrRow r)
   static double Sessions(AnalysisContext ctx, double pct)
-  static Severity Sev(AnalysisContext ctx, double pct, Severity? atMost
+  static Severity Sev(AnalysisContext ctx, double pct, Severity? atMo...
   static string View(AnalysisContext ctx)
   static string Weight(AnalysisContext ctx)
   static string Quote(string s)

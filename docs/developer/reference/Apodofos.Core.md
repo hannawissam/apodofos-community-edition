@@ -8,7 +8,7 @@ Folder `src/Apodofos.Core`. References: none. Packages: HtmlAgilityPack.
 
 Ranked "Fix first" plan: the five actions with the best payoff. Root-cause groups count once (their members overlap, so their impacts are not added). Expected impact is the share of DB time the finding involves, an upper bound of what the fix can win, not a promise.
 
-- `static List<ActionItem> Build(List<Finding> findings, List<RootCauseGroup> groups, ReportKind kind`
+- `static List<ActionItem> Build(List<Finding> findings, List<RootCauseGroup> groups, ReportKind kind = ReportKind.Awr)`
 
 ## AnalysisContext
 
@@ -43,9 +43,9 @@ Shared state and helpers for the rules.
 - `double? InstanceStat(string name)`
 - `double? InstanceStatPerSec(string name)`
 - `double? CpuUsedPct` — CPU actually used, as a share of the server's CPU capacity (0-100+): the host's busy time when the report has it, otherwise DB CPU time over CPUs x elapsed (AWR) or the sampled "on CPU" sessions over the CPU count (ASH, an upper bound). Null when it cannot be told. Average active sessions are NOT CPU use: sessions that wait for locks or disk count as active.
-- `string ActiveSessionsSentence(string noun` — "On average about 4.7 sessions were active ... 5 CPUs": states that active sessions include waiting sessions and gives the CPU actually used when known, instead of calling active sessions a share of CPU capacity.
-- `static string N(double? v, int decimals`
-- `static string P(double? v, int decimals`
+- `string ActiveSessionsSentence(string noun = "user sessions")` — "On average about 4.7 sessions were active ... 5 CPUs": states that active sessions include waiting sessions and gives the CPU actually used when known, instead of calling active sessions a share of CPU capacity.
+- `static string N(double? v, int decimals = 0)`
+- `static string P(double? v, int decimals = 1)`
 - `static string Ms(double? v)`
 - `static string Dur(double? seconds)` — Human readable duration from seconds ("2.3 hours", "45 minutes").
 - `static string Big(double? v)` — Compact large numbers: 1.2K, 3.4M, 5.6B.
@@ -475,7 +475,7 @@ Shared helpers for the ASH rules: table access, severity from share + absolute l
 - `static bool IsCpu(string ev)`
 - `static double Pct(AwrRow r)` — ASH shares are "% of all sampled activity" (the 10g layout calls the event share "% Activity").
 - `static double Sessions(AnalysisContext ctx, double pct)` — Sessions that were active on average because of a share of the samples (share x average active sessions).
-- `static Severity Sev(AnalysisContext ctx, double pct, Severity? atMost` — Severity from the share of sampled activity and the absolute load: a big share of an almost idle database is not urgent.
+- `static Severity Sev(AnalysisContext ctx, double pct, Severity? atMost = null, bool latencyEvidence = false)` — Severity from the share of sampled activity and the absolute load: a big share of an almost idle database is not urgent.
 - `static string View(AnalysisContext ctx)` — Data source view for the SQL snippets: the history view for reports built from DBA_HIST, V$ASH otherwise.
 - `static string Weight(AnalysisContext ctx)` — Expression that turns a sample count into approximate seconds of database time.
 - `static string Quote(string s)`
@@ -483,10 +483,10 @@ Shared helpers for the ASH rules: table access, severity from share + absolute l
 - `static string Limit(AnalysisContext ctx, string select, int n)` — Row limit that works on every release: FETCH FIRST from 12.1, a ROWNUM wrapper on 11g.
 - `const string HistoryCaution`
 - `static SqlSnippet ByEvent(AnalysisContext ctx, string ev)` — Generic "who suffered this event" snippet.
-- `static SqlSnippet Plan(string sqlId, int? planHash` — Plan lookup snippet for a SQL_ID (AWR history first, cursor cache second).
+- `static SqlSnippet Plan(string sqlId, int? planHash = null)` — Plan lookup snippet for a SQL_ID (AWR history first, cursor cache second).
 - `static string SessionKey(string sid)`
-- `static string SqlText(AnalysisContext ctx, string sqlId, string? fallback`
-- `static string Short(string s, int max`
+- `static string SqlText(AnalysisContext ctx, string sqlId, string? fallback = null)`
+- `static string Short(string s, int max = 160)`
 - `static List<AwrRow> Distinct(AwrTable t, params string[] keyColumns)` — First data row per distinct value of a key column (rows repeat their parent key for each sub-line).
 - `static string Pc(double v)`
 
@@ -551,11 +551,11 @@ Small null-safe helpers shared by the rules (AwrRow is a struct, so FirstOrDefau
 - `static string Txt(this AwrRow r, params string[] columns)`
 - `static string Clean(string? s)`
 - `static (int Major, int Minor) Version(AnalysisContext ctx)` — Release as (major, minor) from e.g. "12.2.0.1.0"; (0, 0) when unknown (treated as a current release).
-- `static bool AtLeast(AnalysisContext ctx, int major, int minor` — True when the report's release is at least major.minor, or when the release is unknown (be optimistic, not noisy).
+- `static bool AtLeast(AnalysisContext ctx, int major, int minor = 0)` — True when the report's release is at least major.minor, or when the release is unknown (be optimistic, not noisy).
 - `static bool IsPdbReport(AnalysisContext ctx)` — True for a "WORKLOAD REPOSITORY PDB report" (PDB-level snapshots): CDB-wide sections are absent and some parameters are inherited.
 - `static bool IsEbsSeededOwner(AnalysisContext ctx, string? owner)` — True for objects owned by an Oracle E-Business Suite seeded schema (or the application family named by a "e:XXX" module).
 - `static bool IsIotIndexName(string? name)` — "SYS_IOT_TOP_12345": the primary-key index of an index-organized table (the table's data lives in it).
-- `static string Plural(double? n, string singular, string? plural` — "3 executions" / "1 execution".
+- `static string Plural(double? n, string singular, string? plural = null)` — "3 executions" / "1 execution".
 - `static string DurFine(double? seconds)` — Seconds as a readable duration, but sub-second values in milliseconds ("4.2 ms") instead of "0.00 seconds".
 - `static double? AvgMs(double? reported, double? seconds, double? waits)` — Average wait in ms: the reported value, or computed from total time and waits when the report rounded it to 0.
 - `static double? HostIdle(AnalysisContext ctx)` — Host CPU %Idle from the Host CPU table (null when the report has none).
@@ -794,10 +794,10 @@ Embedded, offline catalog of Oracle documentation references for AWR, ASH and St
 - `static string KindName(ReportKind k)`
 - `static DocEntry? Get(string id)` — Lookup by id (case-insensitive); null when unknown.
 - `static IEnumerable<DocEntry> ForKind(ReportKind kind)` — All entries that apply to a report kind.
-- `static IReadOnlyList<DocEntry> Search(string query, ReportKind? kind` — Free-text search over id, title, keywords, tags, section titles and summary. Every whitespace-separated term must match. Exact keyword hits rank first.
+- `static IReadOnlyList<DocEntry> Search(string query, ReportKind? kind = null, string? tag = null, int max = 50)` — Free-text search over id, title, keywords, tags, section titles and summary. Every whitespace-separated term must match. Exact keyword hits rank first.
 - `static IEnumerable<DocEntry> ByTag(string tag)` — Entries tagged with a topic (e.g. "wait-event", "licensing").
 - `static IReadOnlyList<DocEntry> ForSection(string tableTitle, ReportKind kind)` — Entries that explain a report section (table title), longest matching section first.
-- `static Dictionary<string, List<string>> BuildSectionIndex(IEnumerable<(string Id, string Title)> tables, ReportKind kind, int perTable` — Report section index: table id to doc entry ids (at most perTable each).
+- `static Dictionary<string, List<string>> BuildSectionIndex(IEnumerable<(string Id, string Title)> tables, ReportKind kind, int perTable = 4)` — Report section index: table id to doc entry ids (at most perTable each).
 - `static string ToJson(IEnumerable<DocEntry> entries)` — Serialises entries in the catalog file format (used by tests for round-tripping).
 - `static IReadOnlyList<DocEntry> FromJson(string json)`
 
@@ -1085,7 +1085,7 @@ Fills AwrReportInfo from the header tables of an ASH report (same shape in HTML 
 
 Loads an ASH report (HTML or text) into the generic table model. Never touches the network.
 
-- `static AwrReport LoadContent(string content, string sourceName`
+- `static AwrReport LoadContent(string content, string sourceName = "")`
 
 ## AshTextParser
 
@@ -1093,7 +1093,7 @@ Loads an ASH report (HTML or text) into the generic table model. Never touches t
 
 Parser for ASH plain-text reports (ashrpt.sql / DBMS_WORKLOAD_REPOSITORY.ASH_REPORT_TEXT). The text layout is one block per section: a title line ("Top User Events DB/Inst: DB/inst (...)"), optional notes, column headings, a "---- ----" ruler and the rows, closed by an indented dash line. Some sections use two stacked rulers (a second heading line belongs to a second row line); each pair of lines becomes one row. Rows that continue a previous entry (blank leading key cells) inherit those keys, which makes the result look like the HTML report's tables. The parser never throws; unrecognised shapes are skipped with a warning.
 
-- `static AwrReport Parse(string text, string sourcePath`
+- `static AwrReport Parse(string text, string sourcePath = "")`
 
 ## Col
 
@@ -1117,7 +1117,7 @@ A piece of a text line with its position.
 
 Parses AWR reports produced by awrrpt.sql / awrrpti.sql / DBMS_WORKLOAD_REPOSITORY.AWR_REPORT_HTML. Each <table> becomes an AwrTable titled with the nearest preceding heading or caption text. In the same pass the document is sanitised for safe offline display.
 
-- `static AwrReport Parse(string html, string sourcePath`
+- `static AwrReport Parse(string html, string sourcePath = "")`
 - `static string Clean(string? raw)`
 
 ## AwrInfoExtractor
@@ -1141,7 +1141,7 @@ The file is not a readable AWR report.
 Detects the report format and dispatches to the right parser. Never touches the network.
 
 - `static AwrReport LoadFile(string path)`
-- `static AwrReport LoadContent(string content, string sourceName`
+- `static AwrReport LoadContent(string content, string sourceName = "")`
 
 ## AwrTextParser
 
@@ -1149,7 +1149,7 @@ Detects the report format and dispatches to the right parser. Never touches the 
 
 Parser for AWR plain-text reports (awrrpt.sql with report_type = 'text'). Fixed-width tables are located through their "----- ------" ruler lines, which define the column boundaries (only dash groups are columns; the area left of the first group is an implicit label column). Column headings are the 1-3 lines above the ruler (or the "~~~~" line itself) and each heading word belongs to the column whose territory contains its first character. Key/value grids such as "Instance Efficiency Percentages" are read via "Label: value" pairs. Titles lose their "DB/Inst: ... Snaps: a-b" suffix, "->" note lines are skipped, the extra "Module:" / SQL text lines of the "SQL ordered by" sections are attached to their row, and the two stacked rulers of Tablespace / File IO Stats are merged into one row per object. The parser never throws; unknown shapes become best-effort tables. A minimal HTML rendering is produced so the report can still be shown side by side.
 
-- `static AwrReport Parse(string text, string sourcePath`
+- `static AwrReport Parse(string text, string sourcePath = "")`
 - `static List<string> BuildHeaders(List<List<Token>> headingLines, List<Column> cols)`
 - `static List<Token> Tokens(string line)`
 - `static bool IsDashRuler(string line)`
@@ -1244,10 +1244,10 @@ Parses the number formats that appear in AWR reports, in any of the supported co
 
 - `static NumberConvention Current` — The convention in force for the report being parsed / analyzed (dot decimal when none was set).
 - `static bool HasScope` — True when a convention scope is already open (nested parsers reuse the outer decision).
-- `static IDisposable Use(NumberConvention convention, bool mixedDecimals` — Makes convention the convention used by Parse(string?) until disposed.
+- `static IDisposable Use(NumberConvention convention, bool mixedDecimals = false)` — Makes convention the convention used by Parse(string?) until disposed.
 - `static double? Parse(string? text)`
 - `static double? Parse(string? text, NumberConvention convention)`
-- `static string Format(double v, string format` — Formats a number the way the report being parsed prints it, so that values the parsers derive and store in cells ("0.##") are read back correctly under the same convention.
+- `static string Format(double v, string format = "0.##")` — Formats a number the way the report being parsed prints it, so that values the parsers derive and store in cells ("0.##") are read back correctly under the same convention.
 - `static double ParseOrZero(string? text)` — Parses a value and returns 0 when it is blank or non-numeric.
 - `static double? ParseMinutes(string? text)` — Parses a duration to minutes, honouring a unit word in any supported language: "(mins)", "(Min.)", "(Std.)", "(heures)", "(horas)", "(sec)". A bare number is minutes (the unit of the AWR Elapsed and DB Time rows).
 - `static double? FirstNumberIn(string? text)` — Extracts the first number inside free text, e.g. "Host CPU (CPUs: 1 Cores: ...".
@@ -1304,7 +1304,7 @@ One titled block of a Statspack text report.
 
 Parser for Statspack plain-text reports (spreport.sql / sprepins.sql, Oracle 9i to 19c layouts). The report is cut into sections (a title line carrying "DB/Inst:" or "for DB:", or a title underlined with "~~~~", ended by the dashed closing line or the next title). Most sections are read with the AWR text parser, one section at a time, so that a table can never run into the next one. Sections whose layout differs (Top 5 events, Host CPU, the SQL sections that list hash values and wrapped SQL text, the wait histogram) have their own readers. Titles and column headers are then normalised to the names the shared AWR rules and charts look up (see StatspackNormalizer). The parser never throws; unknown or damaged sections become warnings.
 
-- `static AwrReport Parse(string text, string sourcePath`
+- `static AwrReport Parse(string text, string sourcePath = "")`
 
 ## ProductInfo
 
@@ -1416,7 +1416,7 @@ One path for opening a report from the button, drag and drop or the command line
 - `const string UnreadableMessage`
 - `static string PartialMessage(string reportType)`
 - `static bool IsPartial(AnalysisResult a)` — True when the parser had to skip or could not read parts of the report.
-- `static ReportLoadOutcome Load(string path, string? forcedProviderId`
+- `static ReportLoadOutcome Load(string path, string? forcedProviderId = null)`
 - `static string IdForType(string reportType)` — Maps the report family shown in the UI back to the provider id used to force it.
 
 ## ReportProviderRegistry
@@ -1430,5 +1430,5 @@ Holds the available report providers and picks the one that can read a given fil
 - `static IReadOnlyList<string> FileExtensions` — Every file extension any provider accepts, for the open-file dialog.
 - `static IReportProvider? Resolve(string content, string? fileName)`
 - `static IReportProvider? ById(string? id)` — Finds a provider by its stable id (for example "oracle-ash"), or null.
-- `static ProviderResult AnalyzeContent(string content, string sourceName, string? forcedProviderId` — Analyzes content. With forcedProviderId the content sniff is skipped and that provider is used (the "Treat this file as" override); an unknown id throws ArgumentException.
-- `static ProviderResult AnalyzeFile(string path, string? forcedProviderId` — Reads a file (any common report encoding) and analyzes it with the matching, or the forced, provider.
+- `static ProviderResult AnalyzeContent(string content, string sourceName, string? forcedProviderId = null)` — Analyzes content. With forcedProviderId the content sniff is skipped and that provider is used (the "Treat this file as" override); an unknown id throws ArgumentException.
+- `static ProviderResult AnalyzeFile(string path, string? forcedProviderId = null)` — Reads a file (any common report encoding) and analyzes it with the matching, or the forced, provider.

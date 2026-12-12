@@ -69,6 +69,20 @@ def closing_brace(code, opening):
     return len(code)
 
 
+def signature_end(code, start, end):
+    """Where a declaration's signature stops: the body, "=>", ";" or an initializer, never a default value inside brackets."""
+    depth = 0
+    for i in range(start, end):
+        c = code[i]
+        if c in "([":
+            depth += 1
+        elif c in ")]":
+            depth -= 1
+        elif depth == 0 and (c in "{;" or (c == "=" and code[i - 1] not in "=!<>" and code[i + 1:i + 2] != "=")):
+            return i
+    return end
+
+
 def members_of(text, code, start, end, kind):
     """(signature, summary) of the non-private members declared directly in a type body."""
     body = code[start + 1:end]
@@ -80,8 +94,8 @@ def members_of(text, code, start, end, kind):
         public = stripped.startswith(("public ", "internal ")) or (kind == "interface" and re.match(r"[\w<>\[\]?,. ]+\s+\w+\s*[({<]", stripped))
         if depth == 0 and public and not TYPE.match(line):
             original = text[at:end]
-            stop = re.search(r"\{|=>|;|(?<![=!<>])=(?![=>])", code[at:end])
-            signature = re.sub(r"\s+", " ", original[:stop.start()] if stop else line).strip()
+            stop = signature_end(code, at, end)
+            signature = re.sub(r"\s+", " ", original[:stop - at] if stop < end else line).strip()
             signature = re.sub(r"^(?:public|internal)\s+", "", signature)
             if signature:
                 members.append((signature, summary_before(text, at)))

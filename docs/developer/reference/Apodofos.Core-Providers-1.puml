@@ -56,7 +56,7 @@ class ReportLoader {
   const string UnreadableMessage
   static string PartialMessage(string reportType)
   static bool IsPartial(AnalysisResult a)
-  static ReportLoadOutcome Load(string path, string? forcedProviderId
+  static ReportLoadOutcome Load(string path, string? forcedProviderId...
   static string IdForType(string reportType)
 }
 IReportProvider --> ProviderResult

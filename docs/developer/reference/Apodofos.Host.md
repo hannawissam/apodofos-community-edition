@@ -17,7 +17,7 @@ One-time, best-effort move of settings from older layouts into the per-product f
 Turns the UI-to-host JSON messages of docs/ui-contract.md into HostSession calls. Unknown or malformed messages are ignored; a failing action is reported to the user instead of crashing the shell.
 
 - `HostMessageRouter(HostSession session, IHostPlatform platform)`
-- `async Task HandleAsync(string json, IReadOnlyList<string>? droppedPaths`
+- `async Task HandleAsync(string json, IReadOnlyList<string>? droppedPaths = null)`
 
 ## HostSession
 
@@ -26,7 +26,7 @@ Turns the UI-to-host JSON messages of docs/ui-contract.md into HostSession calls
 The behaviour every shell shares: one load pipeline for the button, drag and drop, the command line, recent reports and "Not right?" re-analysis; exports; the recent list; the window title. A shell supplies only IHostPlatform. Not thread-safe by design: call it from the shell's UI thread (the heavy parsing runs on a worker thread inside).
 
 - `const string AppTitle` — Default window/dialog title; a shell passes its own product name (ProductInfo.Name).
-- `HostSession(IHostPlatform platform, RecentStore recent, string appVersion, Func<string, string?, LoadedReport>? loader`
+- `HostSession(IHostPlatform platform, RecentStore recent, string appVersion, Func<string, string?, LoadedReport>? loader = null, Func<string, bool>? fileExists = null, string? appTitle = null)`
 - `RecentStore Recent`
 - `string? CurrentPath`
 - `AnalysisResult? LastAnalysis`
@@ -37,7 +37,7 @@ The behaviour every shell shares: one load pipeline for the button, drag and dro
 - `string DefaultTitle`
 - `async Task OnPageReadyAsync(string? initialFile)` — The page finished loading: push the version and the recent list, then open the pending or command-line file.
 - `async Task OpenDialogAsync()`
-- `async Task LoadFileAsync(string path, string? forcedProviderId` — One path for the button, drag and drop, the command line, recent reports and "Not right?".
+- `async Task LoadFileAsync(string path, string? forcedProviderId = null)` — One path for the button, drag and drop, the command line, recent reports and "Not right?".
 - `async Task ReanalyzeAsync(string providerId)` — "Not right?": re-reads the open file with another provider.
 - `async Task RemoveRecentAsync(string path)`
 - `async Task ClearRecentAsync()`
@@ -111,7 +111,7 @@ One entry of the recent files list.
 The recent-reports list (paths only, newest first, at most MaxItems), persisted as recent.json. On first use it imports the list that older versions kept inside window.json, so existing installs lose nothing. Never throws: corrupt or unwritable settings are ignored.
 
 - `const int MaxItems`
-- `RecentStore(string dataDirectory, Func<DateTime>? today`
+- `RecentStore(string dataDirectory, Func<DateTime>? today = null)`
 - `IReadOnlyList<RecentItem> Items`
 - `void Add(string path, string type)`
 - `void Remove(string path)`

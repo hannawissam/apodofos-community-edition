@@ -56,7 +56,7 @@ class RecentItem <<record>> {
 }
 class RecentStore {
   const int MaxItems
-  RecentStore(string dataDirectory, Func<DateTime>? today
+  RecentStore(string dataDirectory, Func<DateTime>? today = null)
   IReadOnlyList<RecentItem> Items
   void Add(string path, string type)
   void Remove(string path)

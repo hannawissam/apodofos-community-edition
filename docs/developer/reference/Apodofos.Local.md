@@ -30,9 +30,9 @@ IHostPlatform for the browser shell: host calls are sent to the page as server e
 Loopback-only web server that serves the dashboard in the user's browser, protected by a random token.
 
 - `const long MaxUploadBytes`
-- `LocalShell(string? initialFile`
+- `LocalShell(string? initialFile = null)`
 - `static bool IsLoopbackAddress(IPAddress address)`
 - `static bool TokenMatches(HttpRequest request, string token)`
-- `async Task<string> StartAsync(int requestedPort`
+- `async Task<string> StartAsync(int requestedPort = 0)`
 - `void OpenBrowser(string url)`
 - `async Task WaitForShutdownAsync()`
