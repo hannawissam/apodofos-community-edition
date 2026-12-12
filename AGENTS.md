@@ -28,6 +28,7 @@ is the public source of truth; everything needed to work on it is here.
 - Escape all report-derived text before inserting into HTML. No external requests from the UI.
 - Do not send report contents or project details to any external service.
 - New source files need the SPDX header (`tools/spdx-headers.ps1`).
+- Developer documentation is part of every change: when a class, project, flow or screen is added, changed or removed, update `docs/developer/guide.md` and its diagrams, run `python tools/make-documentation.py` (reference, UML and PDF) and commit the result in the same pull request. `DeveloperDocumentationTests` enforces the class reference.
 - Text ASH and 12c+ Statspack layouts are inferred from synthetic fixtures; say so when claiming coverage.
 
 ## Test data

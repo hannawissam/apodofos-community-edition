@@ -1,0 +1,90 @@
+@startuml
+title Apodofos.Core: Knowledge
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class DocEntry <<record>> {
+  string Id
+  string Title
+  string Url
+  string? Anchor
+  string? Section
+  string Book
+  string BookCode
+  List<string> Releases
+  List<string> Kinds
+  List<string> Tags
+  List<string> Keywords
+  List<string> Sections
+  ... 5 more
+}
+class DocDto <<record>> {
+  (string Id, string Title, string Url, string Book, List<string> Tag...
+  static DocDto From(DocEntry e)
+}
+class DocCatalogFile {
+  int Schema
+  string? Generated
+  List<DocEntry> Entries
+}
+class DocCatalog {
+  const string ResourceName
+  static readonly JsonSerializerOptions JsonOptions
+  static IReadOnlyList<DocEntry> Entries
+  static string KindName(ReportKind k)
+  static DocEntry? Get(string id)
+  static IEnumerable<DocEntry> ForKind(ReportKind kind)
+  static IReadOnlyList<DocEntry> Search(string query, ReportKind? kind
+  static IEnumerable<DocEntry> ByTag(string tag)
+  static IReadOnlyList<DocEntry> ForSection(string tableTitle, Report...
+  static Dictionary<string, List<string>> BuildSectionIndex(IEnumerab...
+  static string ToJson(IEnumerable<DocEntry> entries)
+  static IReadOnlyList<DocEntry> FromJson(string json)
+}
+class DocLinker {
+  const int MaxDocs
+  static void Link(IEnumerable<Finding> findings, ReportKind kind)
+  static void Link(Finding f, ReportKind kind)
+  static bool ContainsToken(string lowerText, string keyword)
+}
+class OracleDocs {
+  static readonly DocRef Addm
+  static readonly DocRef Awr
+  static readonly DocRef Measuring
+  static readonly DocRef InstanceTuning
+  static readonly DocRef BufferCache
+  static readonly DocRef SharedPool
+  static readonly DocRef Pga
+  static readonly DocRef Sga
+  static readonly DocRef RedoBuffer
+  static readonly DocRef MemoryAllocation
+  static readonly DocRef IoDesign
+  static readonly DocRef OsResources
+  ... 47 more
+}
+class WaitEventInfo {
+  required string Pattern
+  bool Prefix
+  required string Friendly
+  required string Plain
+  required string Why
+  required string Technical
+  string[] Actions
+  SqlSnippet[] Sql
+  DocRef[] Docs
+  double? HealthyAvgMs
+}
+class WaitEventKnowledge {
+  static readonly IReadOnlyList<WaitEventInfo> All
+  static WaitEventInfo? Find(string eventName)
+  static (string Plain, string Advice) WaitClass(string waitClass)
+}
+DocCatalog --> DocCatalogFile
+DocCatalog --> DocEntry
+DocCatalogFile --> DocEntry
+DocDto --> DocEntry
+DocLinker --> DocCatalog
+DocLinker --> DocEntry
+WaitEventKnowledge --> WaitEventInfo
+@enduml

@@ -18,6 +18,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace Apodofos.Local;
 
+/// <summary>Loopback-only web server that serves the dashboard in the user's browser, protected by a random token.</summary>
 public sealed class LocalShell
 {
     public const long MaxUploadBytes = 64 * 1024 * 1024;

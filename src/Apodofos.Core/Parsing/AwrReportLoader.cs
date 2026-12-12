@@ -6,6 +6,7 @@ using Apodofos.Core.Model;
 
 namespace Apodofos.Core.Parsing;
 
+/// <summary>The file is not a readable AWR report.</summary>
 public sealed class AwrFormatException(string message) : Apodofos.Core.Providers.ReportFormatException(message);
 
 /// <summary>Detects the report format and dispatches to the right parser. Never touches the network.</summary>

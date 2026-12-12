@@ -1,0 +1,11 @@
+@startuml
+title Apodofos.Core: Rules 4
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class ZzFinalizeFindingsRule {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+@enduml

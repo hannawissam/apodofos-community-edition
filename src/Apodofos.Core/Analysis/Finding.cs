@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace Apodofos.Core.Analysis;
 
+/// <summary>How urgent a finding is. Lower values are worse, so sorting ascending puts Critical first.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<Severity>))]
 public enum Severity
 {
@@ -26,10 +27,13 @@ public enum Confidence
     Low = 2
 }
 
+/// <summary>One value from the report that supports a finding.</summary>
 public sealed record Evidence(string Label, string Value, string? Note = null);
 
+/// <summary>A ready-to-run statement with its title and caution.</summary>
 public sealed record SqlSnippet(string Title, string Code, string? Caution = null);
 
+/// <summary>A documentation link attached to a finding.</summary>
 public sealed record DocRef(string Title, string Url);
 
 /// <summary>

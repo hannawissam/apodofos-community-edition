@@ -1,0 +1,21 @@
+@startuml
+skinparam shadowing false
+actor User
+participant "apodofos-local" as shell
+participant Browser
+participant HostSession as session
+User -> shell : start
+shell -> shell : listen on 127.0.0.1, make a random token
+shell -> Browser : open the address with the token
+Browser -> shell : GET / (dashboard)
+Browser -> shell : GET /events (server events)
+Browser -> shell : POST /api/ready
+shell -> session : OnPageReadyAsync()
+User -> Browser : choose a report
+Browser -> shell : POST /api/upload
+shell -> session : LoadFileAsync()
+session --> shell : script to run
+shell --> Browser : server event
+User -> Browser : save HTML
+Browser -> shell : GET /api/export-html
+@enduml

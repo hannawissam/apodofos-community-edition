@@ -44,6 +44,7 @@ public static partial class NumberParser
         return new Scope(previous, previousMixed);
     }
 
+    /// <summary>Sets the number convention for the current analysis and restores the previous one when disposed.</summary>
     private sealed class Scope(NumberConvention? previous, bool previousMixed) : IDisposable
     {
         public void Dispose() { Ambient.Value = previous; MixedAmbient.Value = previousMixed; }

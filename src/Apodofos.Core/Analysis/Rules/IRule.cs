@@ -14,6 +14,7 @@ public interface IRule
     void Evaluate(AnalysisContext ctx);
 }
 
+/// <summary>Shared severity arithmetic, so every rule scales severity with the size of the load in the same way.</summary>
 internal static class SeverityMath
 {
     public static Severity Raise(Severity s) => s == Severity.Critical ? s : (Severity)((int)s - 1);

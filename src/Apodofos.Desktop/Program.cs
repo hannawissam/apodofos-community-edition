@@ -3,6 +3,7 @@
 
 namespace Apodofos.Desktop;
 
+/// <summary>Windows desktop entry point.</summary>
 static class Program
 {
     [STAThread]

@@ -13,6 +13,7 @@ namespace Apodofos.Core.Analysis;
 /// </summary>
 internal static class RootCauseAnalyzer
 {
+    /// <summary>A family of related symptoms that are grouped under one root cause.</summary>
     private sealed record Theme(string Key, string Title, string Chain, Func<string, Finding, bool> IsSymptom);
 
     private static bool Has(string text, params string[] fragments) => fragments.Any(f => text.Contains(f, StringComparison.Ordinal));

@@ -38,9 +38,12 @@ public static partial class AwrTextParser
     [GeneratedRegex(@"\s{2,}")]
     private static partial Regex Spaces();
 
+    /// <summary>A column of a fixed-width text table.</summary>
     internal readonly record struct Column(int Start, int End);
+    /// <summary>A piece of a text line with its position.</summary>
     internal readonly record struct Token(int Start, string Text);
 
+    /// <summary>A table while its text lines are still being read.</summary>
     private sealed class Draft
     {
         public int FirstLine;
@@ -92,6 +95,7 @@ public static partial class AwrTextParser
 
     // ------------------------------------------------------------------------------------------------ table discovery
 
+    /// <summary>Parser position: which section and table the current line belongs to.</summary>
     private sealed class State(string[] lines)
     {
         public readonly string[] Lines = lines;

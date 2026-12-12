@@ -1,0 +1,64 @@
+@startuml
+title Apodofos.Core: Rules 1
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class AshCorrelationRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+class HotspotRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+class AshEventRules {
+  string Name
+  ReportKind[] Kinds
+  void Evaluate(AnalysisContext ctx)
+  static IEnumerable<string> AshActions(string[]? actions, string fal...
+  static (string Type, int Mode) DecodeEnqueue(long p1)
+}
+class AshLoadRules {
+  string Name
+  ReportKind[] Kinds
+  void Evaluate(AnalysisContext ctx)
+  static List<Slot> Slots(AnalysisContext ctx)
+  static List<string> TableIds(AnalysisContext ctx, params string[] t...
+}
+class Slot <<record>> {
+  (string Label, double Minutes, double Count, List<(string Event, do...
+}
+class AshHelpers {
+  static AwrTable? T(AnalysisContext ctx, params string[] titles)
+  static bool IsCpu(string ev)
+  static double Pct(AwrRow r)
+  static double Sessions(AnalysisContext ctx, double pct)
+  static Severity Sev(AnalysisContext ctx, double pct, Severity? atMost
+  static string View(AnalysisContext ctx)
+  static string Weight(AnalysisContext ctx)
+  static string Quote(string s)
+  static string Window(AnalysisContext ctx)
+  static string Limit(AnalysisContext ctx, string select, int n)
+  const string HistoryCaution
+  static SqlSnippet ByEvent(AnalysisContext ctx, string ev)
+  ... 6 more
+}
+class AshSessionRules {
+  string Name
+  ReportKind[] Kinds
+  void Evaluate(AnalysisContext ctx)
+}
+class AshSqlRules {
+  string Name
+  ReportKind[] Kinds
+  void Evaluate(AnalysisContext ctx)
+}
+class ConfigurationRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+AshCorrelationRules --> Slot
+AshLoadRules --> Slot
+AshSessionRules --> AshEventRules
+@enduml

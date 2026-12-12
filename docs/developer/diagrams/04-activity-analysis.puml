@@ -1,0 +1,20 @@
+@startuml
+skinparam shadowing false
+start
+:Parsed AwrReport;
+:Run every IRule for the report kind
+(a failing rule only adds a warning);
+if (Statspack?) then (yes)
+  :Swap in STATS$ views and wording;
+endif
+:Cross-check key numbers;
+:Add licence caveats, guard severities;
+:Sort findings and number them;
+:Build charts and top SQL;
+:Assess data quality;
+:Group root causes, build the Fix first plan;
+:Compute health (marked not reliable if the data cannot support it);
+:Link offline documentation;
+:AnalysisResult;
+stop
+@enduml
