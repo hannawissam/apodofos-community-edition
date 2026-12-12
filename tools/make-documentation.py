@@ -351,6 +351,51 @@ def markdown(text, images, toc, shift=0):
     return "\n".join(out)
 
 
+# Documents the guide and the code comments refer to. Each becomes a chapter, so the PDF can be read on its own.
+CHAPTERS = [
+    ("Messages and data between the dashboard and the application", "docs/ui-contract.md"),
+    ("Releasing on Windows and Linux", "docs/release.md"),
+    ("Building for Linux", "docs/linux-build.md"),
+    ("Which analysis uses each report section", "docs/coverage-matrix.md"),
+    ("Features and release history", "RELEASE-NOTES.md"),
+]
+# legal files that are shipped with the product and not reproduced here
+NAMED_ONLY = {"THIRD-PARTY-NOTICES.md": "the third-party notices", "TRADEMARK.md": "the trademark policy"}
+
+
+def chapters(images, toc):
+    """Each referenced document in full, under its chapter title, with the file it is edited in."""
+    out = []
+    for number, (title, path) in enumerate(CHAPTERS):
+        text = (ROOT / path).read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+        text = re.sub(r"(?m)\A(?:\s*<!--(?:.|\n)*?-->)?\s*# .*$", "", text, count=1)
+        if len(text.split()) < 50:
+            raise SystemExit("Nothing to put in the chapter of " + path)
+        text = re.sub(r"(?m)^> ?", "", text)
+        out.append(markdown("# " + title, images, toc))
+        out.append("<p>{{edited:%d}}</p>" % number)
+        out.append(markdown(text, images, toc, shift=1))
+    return out
+
+
+def stand_alone(body):
+    """Names the chapter wherever another document is mentioned, and stops while a mention has no chapter."""
+    for title, path in CHAPTERS:
+        name = path.split("/")[-1]
+        body = re.sub(r"(?:<code>)?(?<![\w.-])(?:docs/)?%s(?![\w-])(?:</code>)?" % re.escape(name),
+                      "the chapter &quot;%s&quot;" % title, body)
+    for name, words in NAMED_ONLY.items():
+        body = body.replace("<code>%s</code>" % name, words).replace(name, words)
+    body = body.replace(" at the repository root lists every", " lists every")
+    body = re.sub(r"(<(?:p|li|td)>)the chapter ", r"\1The chapter ", body)
+    outside = sorted(set(re.findall(r"[\w./-]+\.md\b", re.sub(r"<svg.*?</svg>|<[^>]+>", " ", body, flags=re.S))))
+    if outside:
+        raise SystemExit("The document points to files it does not contain: " + ", ".join(outside))
+    for number, (title, path) in enumerate(CHAPTERS):
+        body = body.replace("{{edited:%d}}" % number, "<em>Edited in the repository as <code>%s</code>.</em>" % path)
+    return body
+
+
 def find_jar():
     if os.environ.get("PLANTUML_JAR"):
         return pathlib.Path(os.environ["PLANTUML_JAR"])
@@ -424,13 +469,14 @@ def make_pdf(all_projects, out):
         order.sort(key=lambda n: n.endswith("Tests"))
         for name in order + ["user-interface"]:
             body.append(markdown((REFERENCE / (name + ".md")).read_text(encoding="utf-8"), images, toc, shift=1))
+        body += chapters(images, toc)
         stamp = "Version %s, commit %s, %s" % (version(), commit(), datetime.date.today().isoformat())
         cover = '<div class="cover"><div>%s</div><h2>Developer documentation</h2><p>%s</p></div>' % (NAME, stamp)
         contents = '<h1>Contents</h1><div class="toc">%s</div>' % "".join(
             '<a class="l%d" href="#%s">%s</a>' % (lv, a, html.escape(t)) for lv, t, a in toc if lv <= 2)
         page = work / "doc.html"
         page.write_text('<!doctype html><meta charset="utf-8"><title>%s</title><style>%s</style>%s%s%s'
-                        % (NAME, STYLE, cover, contents, "\n".join(body)), encoding="utf-8")
+                        % (NAME, STYLE, cover, contents, stand_alone("\n".join(body))), encoding="utf-8")
         pdf = out / ("%s - Developer documentation %s.pdf" % (NAME, version()))
         subprocess.run([str(find_edge()), "--headless", "--disable-gpu", "--no-pdf-header-footer", "--disable-background-networking",
                         "--user-data-dir=" + str(work / "edge"), "--print-to-pdf=" + str(pdf), page.as_uri()],
