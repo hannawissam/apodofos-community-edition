@@ -179,26 +179,60 @@ def diagram_groups(types):
 
 
 def first_comment(lines, index):
-    found = []
-    while index > 0 and re.match(r"\s*(//|/\*|\*)", lines[index - 1]):
-        index -= 1
-        found.append(re.sub(r"^\s*(/\*\*?|\*/|\*|//)|\*/\s*$", "", lines[index]).strip())
-    return " ".join(reversed([f for f in found if f]))
+    """The comment directly above a function: // lines or one block comment. Section dividers are not descriptions."""
+    found, i = [], index - 1
+    if i >= 0 and lines[i].rstrip().endswith("*/"):
+        while i >= 0:
+            found.append(lines[i])
+            if "/*" in lines[i]:
+                break
+            i -= 1
+        if not found or not found[-1].lstrip().startswith("/*"):
+            return ""
+    else:
+        while i >= 0 and lines[i].lstrip().startswith("//"):
+            found.append(lines[i])
+            i -= 1
+    joined = " ".join(re.sub(r"^\s*(/\*+|\*/|\*|//)|\*+/\s*$", "", line).strip() for line in reversed(found))
+    return "" if re.search(r"={3,}|-{3,}", joined) else " ".join(joined.split())
+
+
+# function name(a) {  |  Type.prototype.name = function (a) {  |  render: function (a) {
+JS_FUNCTION = re.compile(
+    r"\s{0,4}(?:(?:async\s+)?function\s+(?P<name>[\w$]+)|(?P<assigned>(?:[\w$]+\.)+[\w$]+)\s*=\s*function|(?P<key>render): function)"
+    r"\s*(?P<args>\([^)]*\))")
+
+WEB_FILES = {
+    "app.css": "Styles of the dashboard: theme colours (light and dark), layout, tabs, findings, grids, charts and print rules.",
+    "app.js": "The dashboard itself (window.AwrApp): loads the analysis, draws the six tabs and talks to the host.",
+    "charts.js": "Dependency-free SVG chart library (window.AwrCharts): bar, column, line, stacked and donut charts.",
+    "icon.svg": "The application icon shown in the header; tools/IconGen produces the .ico and .png files.",
+    "index.html": "The page skeleton: header, report pane, tabs, About box and the security policy. The export inlines the other files into it.",
+    "report.css": "Styles of the print and PDF report.",
+    "report.js": "Builds the print and PDF report (window.AwrReport) from the same analysis as the dashboard.",
+}
 
 
 def javascript_reference():
     out = ["# User interface scripts", "", "The dashboard is plain HTML, CSS and JavaScript in `src/Apodofos.Core/Web/`."]
+    undescribed = []
     for path in sorted((ROOT / "src" / "Apodofos.Core" / "Web").glob("*")):
-        out += ["", "## " + path.name]
+        out += ["", "## " + path.name, "", WEB_FILES.get(path.name, "")]
+        if path.name not in WEB_FILES:
+            undescribed.append(path.name + " (add it to WEB_FILES)")
         if path.suffix != ".js":
             continue
         lines = path.read_text(encoding="utf-8-sig").replace("\r\n", "\n").split("\n")
         out += ["", "| Function | What it does |", "|---|---|"]
         for i, line in enumerate(lines):
-            m = re.match(r"\s{0,4}(?:async\s+)?function\s+(\w+)\s*(\([^)]*\))", line)
+            m = JS_FUNCTION.match(line)
             if m:
-                out.append("| `%s%s` | %s |" % (m[1], m[2], first_comment(lines, i).replace("|", "/")))
-    return "\n".join(out) + "\n"
+                name = m["name"] or m["assigned"] or m["key"]
+                description = first_comment(lines, i)
+                if not description:
+                    undescribed.append("%s: %s (line %d)" % (path.name, name, i + 1))
+                out.append("| `%s%s` | %s |" % (name, m["args"], description.replace("|", "/")))
+    return "\n".join(out) + "\n", undescribed
 
 
 def write_reference():
@@ -230,7 +264,10 @@ def write_reference():
             for label, shown in diagram_groups(types):
                 slug = "%s-%s" % (name, label.replace(" ", "-"))
                 (REFERENCE / (slug + ".puml")).write_text(class_diagram(name + ": " + label, shown, links), encoding="utf-8", newline="\n")
-    (REFERENCE / "user-interface.md").write_text(javascript_reference(), encoding="utf-8", newline="\n")
+    scripts, undescribed = javascript_reference()
+    (REFERENCE / "user-interface.md").write_text(scripts, encoding="utf-8", newline="\n")
+    if undescribed:
+        raise SystemExit("Without a description (write a comment above the function):\n  " + "\n  ".join(undescribed))
     return all_projects, missing
 
 

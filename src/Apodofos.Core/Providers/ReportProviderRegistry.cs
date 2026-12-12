@@ -21,7 +21,7 @@ public static class ReportProviderRegistry
 
     public static IReadOnlyList<IReportProvider> All { get { lock (Gate) return [.. Providers]; } }
 
-    /// <summary>Adds a provider (used by extension assemblies, e.g. the Pro edition). Replaces a provider with the same id.</summary>
+    /// <summary>Adds a provider (used by extension assemblies). Replaces a provider with the same id.</summary>
     public static void Register(IReportProvider provider)
     {
         ArgumentNullException.ThrowIfNull(provider);

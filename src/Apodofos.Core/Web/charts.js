@@ -67,6 +67,7 @@
     '.awc-cts{fill:var(--muted,#64748b);text-anchor:middle;font-size:11px}'
   ].join('\n');
 
+  // Adds the chart style sheet to the page once.
   function injectStyle() {
     if (document.getElementById('awc-style')) return;
     var s = document.createElement('style');
@@ -76,12 +77,14 @@
   }
 
   /* ---------- helpers ---------- */
+  // Creates an SVG element with attributes.
   function S(tag, attrs, parent) {
     var e = document.createElementNS(NS, tag);
     if (attrs) for (var k in attrs) if (attrs[k] !== null && attrs[k] !== undefined) e.setAttribute(k, attrs[k]);
     if (parent) parent.appendChild(e);
     return e;
   }
+  // Creates an HTML element with a class and text.
   function H(tag, cls, parent, text) {
     var e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -89,16 +92,19 @@
     if (parent) parent.appendChild(e);
     return e;
   }
+  // Creates an SVG text element.
   function T(parent, x, y, text, cls, anchor, extra) {
     var t = S('text', { x: x, y: y, 'class': cls, 'text-anchor': anchor || 'start' }, parent);
     if (extra) for (var k in extra) t.setAttribute(k, extra[k]);
     t.textContent = text;
     return t;
   }
+  // Shortens a label and adds an ellipsis.
   function trunc(s, n) {
     s = String(s == null ? '' : s);
     return s.length > n ? s.slice(0, Math.max(1, n - 1)) + '…' : s;
   }
+  // Short number for axis and bar labels (K, M, B, T).
   function fmt(v) {
     if (v === null || v === undefined || isNaN(v)) return '-';
     var a = Math.abs(v);
@@ -111,14 +117,17 @@
     if (a === 0) return '0';
     return String(+v.toPrecision(2));
   }
+  // Full number for tooltips and screen readers.
   function fmtFull(v) {
     if (v === null || v === undefined || isNaN(v)) return '-';
     try { return v.toLocaleString(undefined, { maximumFractionDigits: 3 }); } catch (e) { return String(v); }
   }
+  // The palette colour of series i; "idle", "other" and "free" are grey.
   function color(i, name) {
     if (name && /^(idle|other|others|free)$/i.test(String(name).trim())) return 'var(--c-muted,#94a3b8)';
     return 'var(--c' + ((i % 8) + 1) + ',#0E7690)';
   }
+  // A readable step between axis ticks (1, 2, 2.5, 5 or 10 times a power of ten).
   function niceStep(range, count) {
     var raw = range / Math.max(1, count);
     var p = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
@@ -126,6 +135,7 @@
     var n = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
     return n * p;
   }
+  // The ticks of a linear axis, rounded outwards.
   function linTicks(min, max, count) {
     if (!(max > min)) max = min + 1;
     var step = niceStep(max - min, count);
@@ -135,6 +145,7 @@
     return { ticks: t, min: lo, max: hi };
   }
   /* returns scale object {f(v)->0..1, ticks[], min, max} */
+  // Returns the axis scale {f(value) from 0 to 1, ticks, min, max}, linear or logarithmic.
   function makeScale(values, opts) {
     var pos = values.filter(function (v) { return v !== null && v !== undefined && isFinite(v); });
     var max = pos.length ? Math.max.apply(null, pos) : 1;
@@ -166,6 +177,7 @@
   }
 
   /* ---------- instance ---------- */
+  // One chart drawn in an element; it redraws itself when the element changes width.
   function Chart(el, spec, opts) {
     this.el = el;
     this.opts = opts || {};
@@ -186,27 +198,32 @@
     }
     this.draw();
   }
+  // Stores the chart specification, filling in empty labels and series.
   Chart.prototype.setSpec = function (spec) {
     this.spec = spec || {};
     this.spec.labels = this.spec.labels || [];
     this.spec.series = this.spec.series || [];
   };
+  // Replaces the specification and redraws.
   Chart.prototype.update = function (spec, animate) {
     this.setSpec(spec);
     this.hidden = {};
     this.anim = animate !== false;
     this.draw();
   };
+  // Stops watching the element and empties it.
   Chart.prototype.destroy = function () {
     if (this.ro) this.ro.disconnect();
     this.el.textContent = '';
     this.el.__awc = null;
   };
+  // The series that are not switched off in the legend.
   Chart.prototype.visibleSeries = function () {
     var self = this;
     return this.spec.series.map(function (s, i) { return { s: s, i: i }; })
       .filter(function (o) { return !self.hidden[o.i]; });
   };
+  // Clears the element and draws the chart for its type; nothing is drawn while it is hidden.
   Chart.prototype.draw = function () {
     var el = this.el, spec = this.spec, type = spec.type || 'hbar';
     var W = el.clientWidth;
@@ -230,6 +247,7 @@
   };
 
   /* tooltip */
+  // Shows the tooltip next to the pointer or the focused element, inside the chart.
   Chart.prototype.showTip = function (evt, title, rows, anchorEl) {
     var tip = this.tip;
     tip.textContent = '';
@@ -256,8 +274,10 @@
     if (top < 0) top = y + 16;
     tip.style.transform = 'translate(' + Math.round(left) + 'px,' + Math.round(top) + 'px)';
   };
+  // Hides the tooltip.
   Chart.prototype.hideTip = function () { if (this.tip) this.tip.classList.remove('show'); };
 
+  // Gives a bar row its tooltip, keyboard focus and spoken description.
   Chart.prototype.bindRow = function (g, title, rows) {
     var self = this;
     g.addEventListener('mousemove', function (e) { self.showTip(e, title, rows); g.classList.add('on'); });
@@ -269,6 +289,7 @@
     g.setAttribute('aria-label', title + ': ' + rows.map(function (r) { return (r.name ? r.name + ' ' : '') + (r.text !== undefined ? r.text : fmtFull(r.value)); }).join(', '));
   };
 
+  // Draws the legend; clicking an entry hides or shows that series.
   Chart.prototype.legend = function (root, names) {
     var self = this;
     if (names.length < 2) return;
@@ -293,9 +314,11 @@
       });
     });
   };
+  // Adds a caption under the chart.
   Chart.prototype.caption = function (root, text) {
     if (text) H('div', 'awc-cap', root, text);
   };
+  // Draws the dashed reference (threshold) line and its label.
   Chart.prototype.refLine = function (svg, scale, spec, horiz, x0, x1, y0, y1) {
     var r = spec.reference;
     if (r === null || r === undefined || !isFinite(r)) return;
@@ -312,6 +335,7 @@
   };
 
   /* ---------- horizontal bar ---------- */
+  // Horizontal bar chart (type "hbar"), the default.
   Chart.prototype.hbar = function (root, W) {
     var spec = this.spec, vis = this.visibleSeries();
     var maxRows = this.opts.maxRows || 60;
@@ -359,6 +383,7 @@
   };
 
   /* ---------- vertical bar ---------- */
+  // Column chart (type "bar").
   Chart.prototype.bar = function (root, W) {
     var spec = this.spec, vis = this.visibleSeries(), n = spec.labels.length, sn = vis.length;
     var maxLen = 0; spec.labels.forEach(function (l) { maxLen = Math.max(maxLen, Math.min(18, String(l).length)); });
@@ -407,6 +432,7 @@
   };
 
   /* ---------- line ---------- */
+  // Line chart over time (type "line"), with a hover guide and arrow key reading.
   Chart.prototype.line = function (root, W) {
     var spec = this.spec, vis = this.visibleSeries(), n = spec.labels.length, self = this;
     var left = 48, right = 14, top = 18, bottom = 30;
@@ -455,6 +481,7 @@
     var guide = S('line', { y1: top, y2: y1, 'class': 'awc-axis', style: 'opacity:0;stroke-dasharray:3 3' }, svg);
     var hit = S('rect', { x: left, y: top, width: W - left - right, height: plotH, fill: 'transparent', tabindex: 0, role: 'img', 'aria-label': (spec.title || 'Line chart') + ', use left and right arrow keys to read values' }, svg);
     var cur = -1;
+    // Shows the values of point i on the line chart.
     function show(i, evt) {
       i = Math.max(0, Math.min(n - 1, i)); cur = i;
       guide.setAttribute('x1', xs(i)); guide.setAttribute('x2', xs(i)); guide.style.opacity = 1;
@@ -478,6 +505,7 @@
   };
 
   /* ---------- stacked (horizontal) ---------- */
+  // Stacked horizontal bar chart (type "stacked").
   Chart.prototype.stacked = function (root, W) {
     var spec = this.spec, vis = this.visibleSeries(), n = spec.labels.length, self = this;
     var maxLen = 0; spec.labels.forEach(function (l) { maxLen = Math.max(maxLen, String(l).length); });
@@ -516,6 +544,7 @@
   };
 
   /* ---------- donut ---------- */
+  // Donut chart (type "donut") with its list of slices.
   Chart.prototype.donut = function (root, W) {
     var spec = this.spec, self = this, s0 = spec.series[0] || { values: [] };
     var items = [];
@@ -530,8 +559,10 @@
     var cum = 0, slices = [], lis = [];
     var ctr = S('text', { x: 50, y: 52, 'class': 'awc-ctr', 'font-size': 11 }, svg);
     var cts = S('text', { x: 50, y: 62, 'class': 'awc-cts', 'font-size': 5.2 }, svg);
+    // Writes the two lines in the middle of the donut.
     function setCenter(a, b) { ctr.textContent = a; cts.textContent = b; }
     var defU = (spec.unit || '').replace(/^%\s*of\s*/i, '');
+    // Restores the donut when no slice is highlighted.
     function reset() {
       // For percentage charts the raw sum is meaningless (shares may not add up to exactly 100): show the largest slice instead.
       var big = items.reduce(function (a, b) { return !a || b.v > a.v ? b : a; }, null);
@@ -572,6 +603,7 @@
 
   /* ---------- API ---------- */
   window.AwrCharts = {
+    // Public entry (window.AwrCharts.render): draws a chart into an element, replacing an earlier one.
     render: function (el, spec, opts) {
       injectStyle();
       if (el.__awc) el.__awc.destroy();

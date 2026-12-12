@@ -12,11 +12,13 @@
   /* ================= tiny DOM toolkit ================= */
   var NS = 'http://www.w3.org/2000/svg';
   var PROPS = { value: 1, checked: 1, disabled: 1, hidden: 1, type: 1, tabIndex: 1, selected: 1 };
+  // Appends a child (node, text or nested array) to an element; null and false are ignored.
   function add(parent, c) {
     if (c === null || c === undefined || c === false) return;
     if (Array.isArray(c)) { for (var i = 0; i < c.length; i++) add(parent, c[i]); return; }
     parent.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
   }
+  // Creates an element from a tag, a property map and children. Report text only ever goes through textContent or setAttribute, never innerHTML.
   function h(tag, props) {
     var e = document.createElement(tag);
     if (props) {
@@ -44,18 +46,23 @@
     download: 'M12 3v12m0 0l-4-4m4 4l4-4M5 20h14',
     check: 'M5 12l5 5 9-10'
   };
+  // Builds one of the inline SVG icons listed in ICONS.
   function ico(name) {
     var s = document.createElementNS(NS, 'svg');
     s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true');
     var p = document.createElementNS(NS, 'path'); p.setAttribute('d', ICONS[name]); s.appendChild(p);
     return s;
   }
+  // Short form of document.getElementById.
   function $(id) { return document.getElementById(id); }
+  // Removes every child of an element and returns it.
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); return el; }
+  // Formats a number for the screen with at most d decimals (2 by default); "-" when there is no number.
   function num(v, d) {
     if (v === null || v === undefined || v === '' || isNaN(v)) return '-';
     try { return Number(v).toLocaleString(undefined, { maximumFractionDigits: d === undefined ? 2 : d }); } catch (e) { return String(v); }
   }
+  // Runs a function after the browser has laid the page out (two animation frames), so sizes can be measured.
   function nextFrame(fn) { requestAnimationFrame(function () { requestAnimationFrame(fn); }); }
 
   /* ================= state ================= */
@@ -67,14 +74,19 @@
   var frameReady = false, pendingJump = null, lastHi = null;
   var chartInstances = [];
 
+  // The UI state of one loaded report: open tab, filters, expanded findings and what has already been built.
   function freshState() {
     return { tab: 'summary', sev: {}, q: '', tech: false, open: {}, chartsView: 'curated', chartsBuilt: false, explorerBuilt: false, scriptText: '', dq: '', dbook: '', dtags: {}, cards: {}, techBtns: [] };
   }
 
   /* ================= host messaging ================= */
+  // The report type of the loaded analysis: AWR, ASH or Statspack.
   function rtype() { var t = A && A.meta && A.meta.reportType; return t === 'ASH' || t === 'Statspack' ? t : 'AWR'; }
+  // The report type name used in labels.
   function rtName() { return rtype(); }
+  // The wording for "time" in this report type, used in impact percentages.
   function timeLabel() { return rtype() === 'ASH' ? 'active session time' : rtype() === 'Statspack' ? 'DB time (Statspack)' : 'DB time'; }
+  // Puts the report type into the accessible names of the report pane.
   function applyWording() {
     var t = A ? rtName() + ' ' : '';
     $('paneReport').setAttribute('aria-label', 'Original ' + t + 'report');
@@ -83,11 +95,13 @@
 
   /* ---- report type badge, "Not right?" menu, notices, recent reports ---- */
   var SRC = null;
+  // Turns a release number into the marketing form (19c, 23ai).
   function versionLabel(rel) {
     var m = /^(\d+)/.exec(rel || ''); if (!m) return '';
     var n = parseInt(m[1], 10);
     return n >= 23 ? n + 'ai' : n >= 12 ? n + 'c' : n + 'g';
   }
+  // Refreshes the report type badge and the check marks of the "Not right?" menu.
   function updateBadge() {
     var b = $('typeBadge'), nr = $('notRight');
     if (!A) { b.hidden = true; nr.hidden = true; closeTypeMenu(false); return; }
@@ -99,15 +113,18 @@
     var items = $('typeMenu').querySelectorAll('[data-provider]');
     for (var i = 0; i < items.length; i++) items[i].setAttribute('aria-checked', SRC && items[i].dataset.provider === SRC.provider ? 'true' : 'false');
   }
+  // Opens the "Not right?" report type menu and focuses the current choice.
   function openTypeMenu() {
     var mn = $('typeMenu'); mn.hidden = false; $('btnNotRight').setAttribute('aria-expanded', 'true');
     var cur = mn.querySelector('[aria-checked="true"]') || mn.querySelector('[data-provider]'); cur.focus();
   }
+  // Closes the report type menu, optionally returning focus to its button.
   function closeTypeMenu(refocus) {
     var mn = $('typeMenu'); if (mn.hidden) return;
     mn.hidden = true; $('btnNotRight').setAttribute('aria-expanded', 'false');
     if (refocus) $('btnNotRight').focus();
   }
+  // Wires the report type menu: choosing another type asks the host to re-analyze ({type:'reanalyze'}); arrow keys and Escape work.
   function initTypeMenu() {
     $('btnNotRight').addEventListener('click', function () { if ($('typeMenu').hidden) openTypeMenu(); else closeTypeMenu(true); });
     var mn = $('typeMenu');
@@ -126,21 +143,25 @@
     });
     document.addEventListener('click', function (e) { if (!$('notRight').contains(e.target)) closeTypeMenu(false); });
   }
+  // Host call (window.AwrApp): remembers the source file and how its type was chosen, and updates the title and badge.
   function setSource(s) { SRC = s || null; if (SRC && SRC.name) document.title = SRC.name + ' \u2014 Apodofos Report Analyzer'; updateBadge(); }
 
   /* The desktop host tells the UI which version is running (the window title is set by the host). A saved page has no host:
      the About box and the printed report then use the version the analysis carries (meta.analyzerVersion). */
   var APP_VERSION = '';
+  // Host call (window.AwrApp): stores the version of the running application for the About box and the printed report.
   function setAppVersion(v) {
     if (!v) return;
     APP_VERSION = String(v); reportDirty = true; showVersion();
   }
+  // Shows the version in the About box.
   function showVersion() {
     var p = $('aboutVersion'), n = $('aboutVersionNo'); if (!p || !n) return;
     var v = window.AwrReport ? window.AwrReport.versionText(APP_VERSION, A && A.meta && A.meta.analyzerVersion) : APP_VERSION;
     n.textContent = v; p.hidden = !v;
   }
 
+  // Host call (window.AwrApp): shows or hides the error or warning banner.
   function notify(n) {
     var box = $('notice'); n = n || {};
     if (!n.message) { box.hidden = true; return; }
@@ -149,12 +170,15 @@
     box.hidden = false;
   }
   var RECENT = [];
+  // Formats an ISO date (2026-01-31) as 31 Jan 2026.
   function fmtDate(d) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); if (!m) return d || '';
     var mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][parseInt(m[2], 10) - 1];
     return parseInt(m[3], 10) + ' ' + mon + ' ' + m[1];
   }
+  // Host call (window.AwrApp): receives the recent reports and redraws the list (five entries at most).
   function setRecent(list) { RECENT = Array.isArray(list) ? list.slice(0, 5) : []; renderRecent(); }
+  // Draws the recent reports of the start screen (desktop host only), with open and remove buttons.
   function renderRecent() {
     var box = $('recent'), ul = clear($('recentList'));
     box.hidden = !RECENT.length || MODE !== 'desktop';
@@ -174,24 +198,29 @@
   // Host bridge (docs/ui-contract.md): every UI-to-host message goes through window.AwrHost.send. A shell may install its own
   // transport before the page starts: window.AwrHost = { post: function (msg) { ... } }. WebView2 is detected automatically.
   var AwrHost = window.AwrHost = window.AwrHost || {};
+  // Sends one message to the host (docs/ui-contract.md) through the shell's own post function or WebView2; returns false when there is no host.
   AwrHost.send = function (msg) {
     if (typeof AwrHost.post === 'function') { AwrHost.post(msg); return true; }
     var w = window.chrome && window.chrome.webview;
     if (w && typeof w.postMessage === 'function') { w.postMessage(msg); return true; }
     return false;
   };
+  // Sends a message to the desktop host; does nothing in a saved (exported) page.
   function host(msg) { return MODE === 'desktop' && AwrHost.send(msg); }
   var toastTimer = null;
+  // Shows a short message at the bottom of the window for a few seconds.
   function toast(msg) {
     var t = $('toast'); t.textContent = msg; t.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('show'); }, 3600);
   }
+  // Copies text with a hidden textarea, for browsers without the clipboard API.
   function legacyCopy(text) {
     var ta = h('textarea', { style: 'position:fixed;left:-9999px;top:0;opacity:0', 'aria-hidden': 'true' });
     ta.value = text; document.body.appendChild(ta); ta.select();
     var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
     document.body.removeChild(ta); return ok;
   }
+  // Copies text to the clipboard: host first, then the browser API, then the old method, and tells the user the result.
   function copyText(text, okMsg) {
     okMsg = okMsg || 'Copied to clipboard';
     if (host({ type: 'copy', text: text })) { toast(okMsg); return; }
@@ -199,12 +228,14 @@
       navigator.clipboard.writeText(text).then(function () { toast(okMsg); }, function () { toast(legacyCopy(text) ? okMsg : 'Copy failed - select the text and press Ctrl+C'); });
     } else toast(legacyCopy(text) ? okMsg : 'Copy failed - select the text and press Ctrl+C');
   }
+  // Saves text as a file through the browser (used by the exported page, which has no host).
   function download(name, text, mime) {
     var blob = new Blob([text], { type: mime || 'text/plain;charset=utf-8' });
     var a = h('a', { href: URL.createObjectURL(blob), download: name });
     document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); document.body.removeChild(a); }, 500);
   }
+  // A "Copy" button that copies what getText returns and shows "Copied" for a moment.
   function copyBtn(getText, label, cls) {
     var b = h('button', { type: 'button', class: cls || 'btn sm' }, ico('copy'), h('span', { text: label || 'Copy' }));
     b.addEventListener('click', function (e) {
@@ -218,17 +249,20 @@
   }
 
   /* ================= theme ================= */
+  // True when the page is currently drawn with the dark theme.
   function effectiveDark() {
     var a = document.documentElement.getAttribute('data-theme');
     if (a) return a === 'dark';
     return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   }
+  // Switches between light and dark and remembers the choice.
   function toggleTheme() {
     var next = effectiveDark() ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', next);
     try { localStorage.setItem('awr.theme', next); } catch (e) { /* storage may be blocked */ }
     syncFrameTheme();
   }
+  // Makes the embedded report follow the theme, unless the user set the invert button.
   function syncFrameTheme() {
     var f = $('reportFrame'), b = $('btnInvert');
     if (b.dataset.user !== '1') { var on = effectiveDark(); f.classList.toggle('invert', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
@@ -236,6 +270,7 @@
 
   /* ================= report pane ================= */
   var HI_CSS = '.awr-highlight{outline:4px solid #F59E0B !important;outline-offset:5px;border-radius:2px;animation:awrp 1.2s ease 3}@keyframes awrp{50%{outline-color:#EF4444;outline-offset:8px}}html{scroll-behavior:smooth}';
+  // Runs when the report frame has loaded: adds the highlight style and performs a pending "show in report" jump.
   function onFrameLoad() {
     frameReady = true;
     try {
@@ -245,10 +280,12 @@
     $('frameEmpty').hidden = true;
     if (pendingJump) { var id = pendingJump; pendingJump = null; showTable(id); }
   }
+  // Opens the report pane again if it was collapsed.
   function ensureReportVisible() {
     var sp = $('split');
     if (sp.classList.contains('rep-collapsed')) { sp.classList.remove('rep-collapsed'); $('btnLayoutReport').setAttribute('aria-pressed', 'false'); }
   }
+  // Scrolls the original report to a table and highlights it; remembers the request while the frame is still loading.
   function showTable(id) {
     if (!id) return;
     ensureReportVisible();
@@ -261,6 +298,7 @@
     el.classList.add('awr-highlight'); lastHi = el; showLearn(id);
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }
+  // Fills the "Jump to section or table" list from the analysis.
   function buildJump() {
     var sel = clear($('jump'));
     sel.appendChild(h('option', { value: '', text: 'Jump to section or table\u2026' }));
@@ -271,11 +309,13 @@
       groups[g].appendChild(h('option', { value: t.id, text: t.title || t.id }));
     });
     order.forEach(function (g) { sel.appendChild(groups[g]); });
+    // Choosing an entry of the jump list shows that table.
     sel.onchange = function () { if (sel.value) showTable(sel.value); sel.selectedIndex = 0; };
   }
 
   /* ================= print / PDF report ================= */
   var reportDirty = true;
+  // Builds the print and PDF report (report.js) into the hidden print area, once per loaded report.
   function buildReport() {
     var box = $('printreport');
     if (!A || !box || !window.AwrReport) { if (box) clear(box); return false; }
@@ -292,6 +332,7 @@
   }
 
   /* ================= load ================= */
+  // Entry point (window.AwrApp.load): takes {analysis, reportHtml, mode}, normalizes missing fields and draws every tab.
   function load(payload) {
     payload = payload || {};
     reportDirty = true; clear($('printreport'));
@@ -351,6 +392,7 @@
 
   /* ================= tabs ================= */
   var TABS = ['summary', 'findings', 'charts', 'sql', 'script', 'docs'];
+  // Shows one tab; the charts are built the first time their tab is opened.
   function activateTab(name, focus) {
     st.tab = name;
     TABS.forEach(function (n) {
@@ -362,6 +404,7 @@
     if (name === 'charts') ensureCharts();
     $('panel-' + name).scrollTop = 0;
   }
+  // Wires clicks and arrow, Home and End keys on the tab list.
   function initTabs() {
     var tl = $('tablist');
     tl.addEventListener('click', function (e) { var b = e.target.closest('[data-tab]'); if (b) activateTab(b.dataset.tab, false); });
@@ -375,7 +418,9 @@
   }
 
   /* ================= summary ================= */
+  // The colour of the health ring for a score.
   function ringColor(score) { return score >= 85 ? 'var(--good)' : score >= 70 ? 'var(--accent)' : score >= 50 ? 'var(--warn)' : 'var(--bad)'; }
+  // Draws the Summary tab: health ring, warnings, key numbers, "Fix first" plan, top findings and report facts.
   function buildSummary() {
     var p = clear($('panel-summary')), hl = A.health, m = A.meta;
     var C = 2 * Math.PI * 52, score = Math.max(0, Math.min(100, +hl.score || 0)), unreliable = hl.reliable === false;
@@ -475,12 +520,14 @@
   }
 
   /* ---- referenced documentation, at the end of the Summary tab (data and wording: report.js, so print matches) ---- */
+  // Adds the list of referenced Oracle documentation at the end of the Summary tab.
   function buildReferences(p) {
     var list = A._refs.list; if (!list.length) return;
     p.appendChild(h('h3', { class: 'panel-title', id: 'refsTitle', tabindex: '-1', text: window.AwrReport.referencesTitle }));
     p.appendChild(h('p', { class: 'refnote', text: window.AwrReport.referencesNote }));
     p.appendChild(h('ol', { class: 'reflist', 'aria-labelledby': 'refsTitle' }, list.map(refItem)));
   }
+  // One entry of the reference list, with the findings that cite it.
   function refItem(r) {
     var link = r.local ? null : docLink(r.title, r.url, '');
     var meta = [r.book, r.section ? 'Section: ' + r.section : ''].filter(Boolean).join('  \u00b7  ');
@@ -493,6 +540,7 @@
         }))));
   }
   /* n = 0: the top of the list */
+  // Opens the Summary tab at reference n (0: the top of the list) and flashes it.
   function gotoReference(n) {
     activateTab('summary', false);
     setTimeout(function () {
@@ -503,10 +551,13 @@
   }
 
   /* ================= findings ================= */
+  // The "Confidence" label of a finding or an action.
   function confBadge(c, why) {
     return h('span', { class: 'conf conf-' + c, title: why || ('Confidence in this result: ' + c), text: 'Confidence: ' + c });
   }
+  // Counts the findings per severity.
   function sevCounts() { var c = {}; A.findings.forEach(function (f) { c[f.severity] = (c[f.severity] || 0) + 1; }); return c; }
+  // The lower-case searchable text of a finding, built once.
   function hay(f) {
     if (f._hay) return f._hay;
     var parts = [f.title, f.category, f.plain, f.whyItMatters, f.technical, f.severity, (f.recommendations || []).join(' ')];
@@ -515,8 +566,10 @@
     (f.sourceViews || []).forEach(function (v) { parts.push(v); });
     f._hay = parts.filter(Boolean).join('\n').toLowerCase(); return f._hay;
   }
+  // Returns the address only when it is https; anything else is never a link.
   function safeUrl(u) { return /^https:\/\//i.test(u || '') ? u : null; }
 
+  // Draws the Findings tab: search, severity and root cause filters, and one card per finding.
   function buildFindings() {
     var p = clear($('panel-findings')); st.cards = {}; st.techBtns = [];
     if (!A.findings.length) { p.appendChild(h('div', { class: 'empty-note', text: 'No findings were produced for this report.' })); return; }
@@ -552,6 +605,7 @@
     p.appendChild(list);
     syncFilters();
   }
+  // Makes the filter controls match the state, then applies the filters.
   function syncFilters() {
     var any = Object.keys(st.sev).length > 0;
     document.querySelectorAll('#sevFilters .filter').forEach(function (b) { b.setAttribute('aria-pressed', st.sev[b.dataset.sev] ? 'true' : 'false'); });
@@ -560,6 +614,7 @@
     var q = $('fq'); if (q && q.value.trim().toLowerCase() !== st.q) q.value = st.q;
     applyFilters();
   }
+  // Shows or hides the finding cards according to severity, root cause and search.
   function applyFilters() {
     var any = Object.keys(st.sev).length > 0, shown = 0;
     A.findings.forEach(function (f) {
@@ -569,16 +624,20 @@
     var fc = $('fcount'); if (fc) fc.textContent = 'Showing ' + shown + ' of ' + A.findings.length + ' findings';
     var fn = $('fnone'); if (fn) fn.hidden = shown > 0;
   }
+  // Switches every card between plain English and technical detail.
   function setTech(on) {
     st.tech = on;
     $('segPlain').setAttribute('aria-pressed', on ? 'false' : 'true'); $('segTech').setAttribute('aria-pressed', on ? 'true' : 'false');
     st.techBtns.forEach(function (fn) { fn(on); });
   }
+  // Opens or closes one finding card and remembers it.
   function setOpen(card, id, open) {
     card.classList.toggle('open', open); st.open[id] = open;
     var b = card.querySelector('.fhead'); b.setAttribute('aria-expanded', open ? 'true' : 'false');
   }
+  // Opens or closes all finding cards.
   function setAllOpen(open) { A.findings.forEach(function (f) { var c = st.cards[f.id]; if (c) setOpen(c, f.id, open); }); }
+  // Jumps to a finding (clearing filters that would hide it), opens it and flashes it.
   function gotoFinding(id) {
     activateTab('findings', false);
     var any = Object.keys(st.sev).length > 0;
@@ -588,6 +647,7 @@
     setOpen(c, id, true);
     setTimeout(function () { c.scrollIntoView({ block: 'start', behavior: 'smooth' }); c.classList.remove('flash'); void c.offsetWidth; c.classList.add('flash'); }, 60);
   }
+  // Jumps to a curated chart and flashes it.
   function showChart(id) {
     st.chartsView = 'curated'; activateTab('charts', false);
     setTimeout(function () {
@@ -596,6 +656,7 @@
     }, 120);
   }
 
+  // Finds the offline documentation catalog entry for an address.
   function catalogByUrl(u) {
     if (!u) return null;
     if (!A._byUrl) { A._byUrl = {}; A.docs.forEach(function (d) { if (d.url && !A._byUrl[d.url]) A._byUrl[d.url] = d; }); }
@@ -620,6 +681,7 @@
     b.addEventListener('click', function (e) { e.stopPropagation(); copyText(u, 'Link copied'); });
     return h('span', { class: 'doclink' }, a, b);
   }
+  // Shows the "Learn more" links for the report table that is being looked at.
   function showLearn(tableId) {
     var box = clear($('learn')), ids = (A.sectionDocs && A.sectionDocs[tableId]) || [], n = 0;
     box.appendChild(document.createTextNode('Learn more: '));
@@ -634,6 +696,7 @@
   }
 
   /* ================= documentation tab ================= */
+  // Draws the Documentation tab: search, book and tag filters over the offline catalog.
   function buildDocs() {
     var p = clear($('panel-docs'));
     var docs = A.docs, cited = A._refs.list.length;
@@ -656,6 +719,7 @@
     var list = h('div', { class: 'doclist' });
     p.appendChild(h('div', { class: 'toolrow' }, q, bsel)); p.appendChild(h('div', { style: 'margin-top:8px' }, chips)); p.appendChild(count); p.appendChild(list);
     p.appendChild(h('p', { style: 'margin-top:14px;color:var(--muted);font-size:12px', text: 'This application never fetches links itself. ' + (MODE === 'desktop' ? 'Selecting a link opens it in your default browser; “Copy link” copies it instead.' : 'Selecting a link opens it in a new browser tab.') }));
+    // One documentation entry of the Documentation tab.
     function row(d) {
       var title = d.local ? h('h4', { text: d.title }) : h('h4', null, docAnchor(d.title, d.url, '') || d.title);
       var meta = [d.book, d.section ? 'Section: ' + d.section : '', (d.releases || []).join(', ')].filter(Boolean).join('  \u00b7  ');
@@ -667,11 +731,14 @@
     }
     /* "Relevant to this report": docs linked from findings (most severe first), then docs of the tables present in this report */
     var relRank = {}, relN = 0;
+    // Records a catalog entry as relevant to this report, keeping the order of first mention.
     function addRel(id) { if (id && docsById[id] && relRank[id] === undefined) relRank[id] = relN++; }
     (A.findings || []).forEach(function (f) { (f.docs || []).forEach(function (x) { var m = catalogByUrl(x.url); if (m) addRel(m.id); }); });
     Object.keys(A.sectionDocs || {}).forEach(function (tid) { if (tablesById[tid] || !Object.keys(tablesById).length) (A.sectionDocs[tid] || []).forEach(addRel); });
     var BOOK_FIRST = ['Performance Tuning Guide', 'Database Reference'];
+    // Sort rank of a documentation book: the most useful books first.
     function bookRank(b) { var i = BOOK_FIRST.indexOf(b); return i < 0 ? BOOK_FIRST.length : i; }
+    // Applies the documentation search and filters and redraws the list.
     function apply() {
       clear(list);
       var qs = q.value.trim().toLowerCase().split(/\s+/).filter(Boolean), tg = Object.keys(st.dtags), b = bsel.value, last = null;
@@ -700,7 +767,9 @@
     apply();
   }
 
+  // A titled block inside a finding card.
   function section(title, node) { return h('div', null, h('h4', { text: title }), node); }
+  // Builds one finding card: severity, evidence, recommendations, SQL, documentation and links into the report and charts.
   function fcard(f, i) {
     var open = st.open[f.id] !== undefined ? st.open[f.id] : (f.severity === 'Critical' || f.severity === 'High');
     var imp = Math.max(0, Math.min(100, +f.impact || 0));
@@ -746,6 +815,7 @@
     }))));
     var acts = h('div', { class: 'actions' });
     var tb = h('button', { type: 'button', class: 'linkbtn', 'aria-pressed': 'false' }, 'Technical details');
+    // Shows or hides the technical details of this card.
     function applyTech(on) { if (tech) tech.hidden = !on; tb.setAttribute('aria-pressed', on ? 'true' : 'false'); tb.textContent = on ? 'Hide technical details' : 'Technical details'; }
     if (tech) { tb.addEventListener('click', function () { applyTech(tech.hidden); }); acts.appendChild(tb); st.techBtns.push(applyTech); }
     (f.tableRefs || []).forEach(function (id) {
@@ -763,6 +833,7 @@
   }
 
   /* ================= grids ================= */
+  // Returns the rows sorted by one column, numerically or as text.
   function sortRows(rows, idx, dir, isNum) {
     var out = rows.slice();
     out.sort(function (a, b) {
@@ -776,6 +847,7 @@
      set(total, page, size) refreshes the status text and the disabled state and returns {start, end, pages, page}. */
   function makePager(sizes, size, noun, onChange) {
     var status = h('span', { class: 'pgstatus', 'aria-live': 'polite' }), state = { page: 0, size: size };
+    // One button of the pager.
     function btn(label, title, go) { return h('button', { type: 'button', class: 'pgbtn', title: title, 'aria-label': title, text: label, onclick: function () { state.page = go(); onChange(state.page, state.size); } }); }
     var b = { first: btn('\u00ab', 'First page', function () { return 0; }), prev: btn('\u2039', 'Previous page', function () { return state.page - 1; }),
               next: btn('\u203a', 'Next page', function () { return state.page + 1; }), last: btn('\u00bb', 'Last page', function () { return 1e9; }) };
@@ -814,6 +886,7 @@
     var note = h('div', { class: 'muted', style: 'font-size:12px;padding:6px 10px', hidden: true });
     var pager = null;
     if (state.size) pager = makePager([10, 25, 50, 100], state.size, 'rows', function (pg, sz) { state.page = pg; state.size = sz; if (opts.onPageSize) opts.onPageSize(sz); paint(); });
+    // Redraws the grid rows for the current sort order and page.
     function paint() {
       ths.forEach(function (th, ci) { th.setAttribute('aria-sort', state.idx === ci ? (state.dir > 0 ? 'ascending' : 'descending') : 'none'); });
       var data = state.idx >= 0 ? sortRows(rows, cols[state.idx].idx === undefined ? state.idx : cols[state.idx].idx, state.dir, !!cols[state.idx].num) : rows;
@@ -845,6 +918,7 @@
   }
 
   /* ================= SQL tab ================= */
+  // Draws the SQL tab: filterable, sortable grid of the top statements; a row opens the full text.
   function buildSqlTab() {
     var p = clear($('panel-sql'));
     p.classList.toggle('fit', A.topSql.length > 0);
@@ -872,9 +946,11 @@
       { label: 'SQL text', idx: 15, cls: 'txt', fmt: function (v) { return String(v || '').replace(/\s+/g, ' ').slice(0, 90); } },
       { label: 'Seen in', num: true, idx: 16, fmt: function (v) { return num(v, 0); } }
     ];
+    // Turns one statement of the analysis into a grid row.
     function toRow(s) { return [s.sqlId, s.module, s.pctDbTime, s.elapsedSec, s.cpuSec, s.ioWaitSec, s.executions, s.elapsedPerExecSec, s.bufferGets, s.physicalReads, s.pctCpu, s.pctIo, s.parseCalls, s.rowsProcessed, s.versionCount, s.text, (s.appearsIn || []).length, s.appearsIn || []]; }
     /* "Seen in" sorts by list length: store the length in a parallel field */
     var all = A.topSql.map(toRow);
+    // Filters and redraws the SQL grid.
     function render() {
       var f = q.value.trim().toLowerCase();
       var rows = all.filter(function (r) { return !f || (r[0] + ' ' + r[1] + ' ' + r[15]).toLowerCase().indexOf(f) >= 0; });
@@ -902,6 +978,7 @@
   }
 
   /* ================= script tab ================= */
+  // Draws the SQL script tab: every finding's statements as one script to copy or save. Nothing is ever executed.
   function buildScript() {
     var p = clear($('panel-script')), m = A.meta, lines = [], n = 0, fcount = 0, groups = [], head = [];
     lines.push('-- Apodofos Report Analyzer: suggested diagnostic and tuning statements');
@@ -938,6 +1015,7 @@
     /* the on-screen script is shown a few findings at a time (copy and download always use the whole script) */
     var code = h('code'), pre = h('pre', { class: 'code scriptpre', tabindex: '0', 'aria-label': 'Combined SQL script' }, code);
     var pg = makePager([1, 3, 5, 10], 3, 'findings', function (page, size) { showPage(page, size); });
+    // Appends script lines to the screen, colouring comments and headings.
     function addLines(arr) {
       arr.forEach(function (l) {
         var cls = /^-- =+$/.test(l) ? 'cm' : /^-- \[/.test(l) ? 'hd' : /^--/.test(l) ? 'cm' : '';
@@ -945,6 +1023,7 @@
         code.appendChild(document.createTextNode('\n'));
       });
     }
+    // Shows one page of findings of the script.
     function showPage(page, size) {
       var r = pg.set(groups.length, page, size);
       clear(code);
@@ -956,9 +1035,11 @@
   }
 
   /* ================= charts tab ================= */
+  // Draws a chart and remembers it, destroying charts whose element has left the page.
   function trackChart(el, spec, opts) {
     chartInstances = chartInstances.filter(function (x) { if (x.el.isConnected) return true; try { x.destroy(); } catch (e) { /* ignore */ } return false; });
     var c = window.AwrCharts.render(el, spec, opts); chartInstances.push(c); return c; }
+  // Builds the Charts tab on first use (key charts and all-metrics explorer).
   function ensureCharts() {
     var p = $('panel-charts');
     if (!st.chartsBuilt) {
@@ -972,6 +1053,7 @@
     }
     setChartsView(st.chartsView);
   }
+  // Switches between the key charts and the explorer and redraws charts whose width changed.
   function setChartsView(v) {
     st.chartsView = v;
     $('cvCur').setAttribute('aria-pressed', v === 'curated' ? 'true' : 'false'); $('cvAll').setAttribute('aria-pressed', v === 'explorer' ? 'true' : 'false');
@@ -979,7 +1061,9 @@
     if (v === 'explorer' && !st.explorerBuilt) { st.explorerBuilt = true; buildExplorer(); }
     nextFrame(function () { chartInstances.forEach(function (c) { if (c.el.clientWidth && Math.abs(c.el.clientWidth - c.lastW) > 2) c.draw(); }); });
   }
+  // True when every value is positive, so a logarithmic scale makes sense.
   function chartPositive(c) { return c.series.every(function (s) { return (s.values || []).every(function (v) { return v === null || v === undefined || v > 0; }); }); }
+  // Builds one chart card with its explanation, source table link, log scale and data table.
   function chartCard(c) {
     var box = h('div', { class: 'cbox' }), inst = null, dataBox = null;
     var foot = h('div', { class: 'cfoot' });
@@ -1002,9 +1086,11 @@
       db.textContent = 'Hide data'; db.setAttribute('aria-expanded', 'true');
     });
     foot.appendChild(db);
+    // Draws the chart of this card, called when the card scrolls into view.
     card._mount = function () { inst = trackChart(box, spec, {}); };
     return card;
   }
+  // Builds the key charts grouped by subject; each is drawn when it scrolls into view.
   function buildCurated() {
     var host_ = clear($('curated'));
     if (!A.charts.length) { host_.appendChild(h('div', { class: 'empty-note', text: 'No curated charts for this report. Try the All metrics explorer.' })); return; }
@@ -1031,6 +1117,7 @@
   }
 
   /* ---- All-metrics explorer ---- */
+  // Reads a report cell as a number (thousands separators and % allowed); null when it is not one.
   function parseNum(s) {
     if (s === null || s === undefined) return null;
     var t = String(s).replace(/\u00a0/g, ' ').trim();
@@ -1039,6 +1126,7 @@
     return /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(t) ? parseFloat(t) : null;
   }
   var ID_LIKE = /^(snap|snap id|id|#|rank|no\.?|sql id|sqlid|sid|serial#?|instance|inst|begin snap|end snap|obj#|object id|dbid|child number|plan hash value|hash value)$/i;
+  // Guesses which columns of a table are numbers and which column labels the rows.
   function analyzeTable(t) {
     var nC = t.headers.length, rows = t.rows.slice(0, 2000), info = { cols: [], numeric: [], labelCol: 0 };
     for (var c = 0; c < nC; c++) {
@@ -1058,19 +1146,24 @@
     for (var c4 = 0; c4 < nC; c4++) if (c4 !== info.labelCol && info.cols[c4].isNum) info.numeric.push(c4);
     return info;
   }
+  // True when the labels look like dates or times, so a line chart in report order fits.
   function looksTemporal(labels) {
     var n = 0; labels.forEach(function (l) { if (/\d{1,2}[-\/ ][A-Za-z]{3}|\d{4}-\d\d-\d\d|\d\d:\d\d/.test(String(l))) n++; });
     return labels.length >= 3 && n / labels.length > 0.6;
   }
+  // Builds the all-metrics explorer that charts any table of the report.
   function buildExplorer() {
     var root = clear($('explorer'));
     if (!A.tables.length) { root.appendChild(h('div', { class: 'empty-note', text: 'No tables were extracted from this report.' })); return; }
     root.appendChild(h('p', { class: 'muted', style: 'margin:0 0 12px;font-size:13px', text: 'Pick any table from the report and it is charted automatically. Change the label column, the numbers to plot or the chart type if you like.' }));
     var infos = {};
+    // The heading of a table column, with a fallback name for empty ones.
     function hdr(t, i) { var x = t.headers[i]; x = x == null ? '' : String(x).trim(); return x || (i === 0 ? 'Item' : 'Column ' + (i + 1)); }
+    // The cached column analysis of a table.
     function info(t) { return infos[t.id] || (infos[t.id] = analyzeTable(t)); }
     var tsearch = h('input', { type: 'search', placeholder: 'Find a table\u2026', 'aria-label': 'Find a table' });
     var tsel = h('select', { 'aria-label': 'Table' });
+    // Fills the table list, filtered by the search box.
     function fillTables() {
       var f = tsearch.value.trim().toLowerCase(), cur = tsel.value; clear(tsel);
       var groups = {}, order = [], first = null;
@@ -1101,7 +1194,9 @@
     root.appendChild(out);
     var sel = { vals: [] };
 
+    // The table selected in the explorer.
     function curTable() { return tablesById[tsel.value]; }
+    // Picks sensible defaults for the chosen table and draws it.
     function onTable() {
       var t = curTable(); if (!t) { clear(out); return; }
       var inf = info(t);
@@ -1114,6 +1209,7 @@
       typeSel.value = 'auto'; logCb.checked = false;
       drawChips(); draw();
     }
+    // Draws the check boxes of the numeric columns to plot (four at most).
     function drawChips() {
       var t = curTable(); clear(chips); if (!t) return;
       var inf = info(t), lc = +lsel.value;
@@ -1130,6 +1226,7 @@
         chips.appendChild(h('label', null, cb, hdr(t, i)));
       });
     }
+    // Draws the chart and the data grid for the current explorer settings.
     function draw() {
       var t = curTable(); clear(out); if (!t) return;
       var lc = +lsel.value, vals = sel.vals.slice();
@@ -1171,8 +1268,10 @@
   }
 
   /* ================= layout: splitter, collapse, drop ================= */
+  // Wires the splitter, pane collapse, theme, About, open, save, print, PDF, keyboard shortcuts and drag and drop.
   function initLayout() {
     var sp = $('split'), bar = $('splitter');
+    // Sets the width of the report pane (15 to 85 percent) and optionally remembers it.
     function setSplit(pct, save) {
       pct = Math.max(15, Math.min(85, pct));
       sp.style.setProperty('--split', pct + '%'); bar.setAttribute('aria-valuenow', String(Math.round(pct)));
@@ -1188,6 +1287,7 @@
       var r = sp.getBoundingClientRect(), pad = 10;
       setSplit((e.clientX - r.left - pad) / (r.width - pad * 2) * 100, false);
     });
+    // Ends a splitter drag and saves the position.
     function end(e) { if (bar.hasPointerCapture(e.pointerId)) bar.releasePointerCapture(e.pointerId); bar.classList.remove('drag'); document.body.classList.remove('dragging'); setSplit(parseFloat(bar.getAttribute('aria-valuenow')), true); }
     bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
     bar.addEventListener('dblclick', function () { setSplit(50, true); });
@@ -1197,6 +1297,7 @@
       else if (e.key === 'ArrowRight') { setSplit(v + 3, true); e.preventDefault(); }
       else if (e.key === 'Home') { setSplit(50, true); e.preventDefault(); }
     });
+    // Collapses or restores the report pane or the analysis pane.
     function collapse(which) {
       var cls = which === 'rep' ? 'rep-collapsed' : 'ana-collapsed', other = which === 'rep' ? 'ana-collapsed' : 'rep-collapsed';
       var on = !sp.classList.contains(cls); sp.classList.toggle(cls, on); if (on) sp.classList.remove(other);
@@ -1208,7 +1309,9 @@
     $('btnLayoutAnalysis').addEventListener('click', function () { collapse('ana'); });
     $('btnTheme').addEventListener('click', toggleTheme);
     var dlg = $('aboutDlg');
+    // Opens the About box.
     function openAbout() { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); $('aboutClose').focus(); }
+    // Closes the About box.
     function closeAbout() { if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); $('btnAbout').focus(); }
     $('btnAbout').addEventListener('click', openAbout); $('btnAboutFoot').addEventListener('click', openAbout); $('aboutClose').addEventListener('click', closeAbout);
     $('btnCopySrc').addEventListener('click', function () { copyText($('srcUrl').textContent, 'Link copied'); });
@@ -1217,6 +1320,7 @@
       var b = $('btnInvert'), on = b.getAttribute('aria-pressed') !== 'true'; b.dataset.user = '1';
       b.setAttribute('aria-pressed', on ? 'true' : 'false'); $('reportFrame').classList.toggle('invert', on);
     });
+    // Asks the desktop host to show the open-file dialog.
     function openReport() { if (!host({ type: 'open' })) toast('Open is only available in the desktop app'); }
     $('btnOpen').addEventListener('click', openReport); $('btnOpenBig').addEventListener('click', openReport);
     $('btnClearRecent').addEventListener('click', function () { host({ type: 'clearRecent' }); });
@@ -1242,7 +1346,9 @@
     $('reportFrame').addEventListener('load', function () { if (REPORT || $('reportFrame').srcdoc) onFrameLoad(); });
     /* file drop anywhere: full-window overlay (the desktop host reads the dropped file's path) */
     var dz = $('dropzone'), ov = $('dropOverlay'), depth = 0;
+    // True when the drag carries files.
     function dragHas(e) { var t = e.dataTransfer && e.dataTransfer.types; return !!t && Array.prototype.indexOf.call(t, 'Files') >= 0; }
+    // Hides the drop overlay.
     function endDrag() { depth = 0; ov.hidden = true; dz.classList.remove('over'); }
     window.addEventListener('dragenter', function (e) { e.preventDefault(); if (!dragHas(e)) return; depth++; ov.hidden = false; dz.classList.add('over'); });
     window.addEventListener('dragover', function (e) { e.preventDefault(); });
@@ -1279,6 +1385,7 @@
 
   /* ================= boot ================= */
   window.AwrApp = { load: load, showTable: showTable, setSource: setSource, setAppVersion: setAppVersion, notify: notify, setRecent: setRecent, version: '1.1' };
+  // Starts the page: logo, tabs, layout, then loads window.__AWR__.
   function boot() {
     var logo = document.querySelector('.logo svg');
     if (logo) { var big = uniqueIds(logo.cloneNode(true)); var dl = document.querySelector('.drop-logo'); if (dl) dl.appendChild(big); }

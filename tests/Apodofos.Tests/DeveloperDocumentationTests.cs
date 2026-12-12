@@ -46,4 +46,47 @@ public sealed class DeveloperDocumentationTests
         Assert.True(problems.Count == 0,
             "Run: python tools/make-documentation.py\n" + string.Join("\n", problems.Order(StringComparer.Ordinal)));
     }
+
+    private static readonly Regex OtherEdition = new(@"professional\s*(edition|product|build)|TheProfessional|\bPro edition\b|Apodofos\.Pro\b|Analyzer Professional", RegexOptions.IgnoreCase);
+
+    [Fact]
+    public void The_developer_documentation_is_about_the_Community_Edition_only()
+    {
+        var folder = Path.Combine(Root(), "docs", "developer");
+        var problems = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .SelectMany(f => File.ReadAllLines(f).Select((line, i) => (f, line, i)))
+            .Where(x => OtherEdition.IsMatch(x.line))
+            .Select(x => $"{Path.GetRelativePath(folder, x.f)} line {x.i + 1}: {x.line.Trim()}")
+            .ToList();
+        Assert.True(problems.Count == 0, "This public documentation describes the Community Edition only:\n" + string.Join("\n", problems));
+    }
+
+    private static readonly Regex ScriptFunction = new(
+        @"^\s{0,4}(?:(?:async\s+)?function\s+(?<n>[\w$]+)|(?<n>(?:[\w$]+\.)+[\w$]+)\s*=\s*function|(?<n>render): function)\s*\(");
+
+    [Fact]
+    public void Every_user_interface_function_is_described_and_listed()
+    {
+        var root = Root();
+        var web = Path.Combine(root, "src", "Apodofos.Core", "Web");
+        var reference = File.ReadAllText(Path.Combine(root, "docs", "developer", "reference", "user-interface.md"));
+        var problems = new List<string>();
+        foreach (var file in Directory.GetFiles(web, "*.js"))
+        {
+            var lines = File.ReadAllLines(file);
+            for (var i = 0; i < lines.Length; i++)
+            {
+                var match = ScriptFunction.Match(lines[i]);
+                if (!match.Success) continue;
+                var name = match.Groups["n"].Value;
+                var above = i > 0 ? lines[i - 1].Trim() : "";
+                var described = (above.StartsWith("//", StringComparison.Ordinal) || above.EndsWith("*/", StringComparison.Ordinal))
+                    && !above.Contains("===") && !above.Contains("---");
+                if (!described) problems.Add($"{Path.GetFileName(file)}: {name} (line {i + 1}) has no comment above it");
+                if (!reference.Contains($"| `{name}(", StringComparison.Ordinal)) problems.Add($"{Path.GetFileName(file)}: {name} is missing from the reference");
+            }
+        }
+        Assert.True(problems.Count == 0,
+            "Describe each function, then run: python tools/make-documentation.py\n" + string.Join("\n", problems));
+    }
 }

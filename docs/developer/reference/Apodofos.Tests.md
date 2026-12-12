@@ -94,6 +94,8 @@ Enforces docs/coverage-matrix.md: every section a parser produces is classified 
 Keeps docs/developer/reference in step with the source: run python tools/make-documentation.py when this fails.
 
 - `void Class_reference_lists_every_type_and_nothing_that_is_gone()`
+- `void The_developer_documentation_is_about_the_Community_Edition_only()`
+- `void Every_user_interface_function_is_described_and_listed()`
 
 ## DocCatalogTests
 
@@ -401,7 +403,7 @@ Product identity ("Apodofos" is the brand, a product is "Apodofos <Tool>"), the 
 - `void WindowTitleAndDialogsUseTheProductName()`
 - `void OldFlatSettingsMoveIntoTheProductFolderExactlyOnce()`
 - `void AnotherProductsFolderInsideTheBrandFolderIsNeverTouched()`
-- `void TheProfessionalEditionStartsFreshAndLeavesTheOldSettingsToCommunity()`
+- `void AnotherEditionStartsFreshAndLeavesTheOldSettingsAlone()`
 - `void AnExistingNewFolderWithSettingsWinsAndOldFilesStayPut()`
 - `void FoldersOfThePreRenameProductNamesAreAdoptedWhenThereIsNothingFlat()`
 - `void MigrationNeverThrowsWhateverIsOnDisk()`

@@ -8,7 +8,7 @@
 | `Apodofos-ReportAnalyzer-Setup-<version>-win-x64.msi` | Windows Installer package (per-user install, no administrator rights) |
 | `SHA256SUMS.txt` | SHA-256 of both files (`<hash> *<file>`) |
 
-The version is read from `Directory.Build.props` (`<Version>`). The CLI sits in `cli\` next to the desktop program. All names (product name, folder, executables, release file prefix, installer upgrade code) come from `Edition.props`, the one file that differs between the Community and Professional builds: "Apodofos" is the brand, each product has its own folders, registry key, executables and installer identity, so the editions install side by side and removing one never touches the other. The Community upgrade code is unchanged since 1.0.x, so 1.0.x installs upgrade in place. Never respell, abbreviate or fuse the word "Apodofos" (pending trade mark).
+The version is read from `Directory.Build.props` (`<Version>`). The CLI sits in `cli\` next to the desktop program. All names (product name, folder, executables, release file prefix, installer upgrade code) come from `Edition.props`, the one file that names the edition: "Apodofos" is the brand, and each product has its own folders, registry key, executables and installer identity, so products install side by side and removing one never touches another. The Community upgrade code is unchanged since 1.0.x, so 1.0.x installs upgrade in place. Never respell, abbreviate or fuse the word "Apodofos" (pending trade mark).
 
 ## Linux tar.gz packages
 

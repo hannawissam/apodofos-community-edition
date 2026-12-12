@@ -1318,7 +1318,7 @@ Who this build is (shared by the analysis metadata, the report, the CLI and ever
 - `static ProductInfo FromAssembly(Assembly assembly)`
 - `string DataDirectory(string localAppData)` — %LOCALAPPDATA%\Apodofos\<slug>: settings, recent files and the WebView2 profile of this product only.
 - `string DefaultDataDirectory`
-- `string VersionLine(string version)` — "Apodofos Report Analyzer 1.1.0 (Community Edition)"; the Professional product name already says so.
+- `string VersionLine(string version)` — The product name and version as one line, e.g. "Apodofos Report Analyzer 1.1.0 (Community Edition)".
 
 ## IReportProvider
 
@@ -1426,7 +1426,7 @@ One path for opening a report from the button, drag and drop or the command line
 Holds the available report providers and picks the one that can read a given file.
 
 - `static IReadOnlyList<IReportProvider> All`
-- `static void Register(IReportProvider provider)` — Adds a provider (used by extension assemblies, e.g. the Pro edition). Replaces a provider with the same id.
+- `static void Register(IReportProvider provider)` — Adds a provider (used by extension assemblies). Replaces a provider with the same id.
 - `static IReadOnlyList<string> FileExtensions` — Every file extension any provider accepts, for the open-file dialog.
 - `static IReportProvider? Resolve(string content, string? fileName)`
 - `static IReportProvider? ById(string? id)` — Finds a provider by its stable id (for example "oracle-ash"), or null.

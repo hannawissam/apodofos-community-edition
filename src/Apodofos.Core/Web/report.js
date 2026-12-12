@@ -11,6 +11,7 @@
   var SEV_LABEL = { Critical: 'Critical', High: 'High', Medium: 'Medium', Low: 'Low', Info: 'Info', Ok: 'Healthy' };
   var PROPS = { id: 1, hidden: 1, className: 1, textContent: 1 };
 
+  // Creates an element with attributes and children; report text is only ever text.
   function h(tag, props) {
     var e = document.createElement(tag);
     if (props) for (var k in props) {
@@ -21,17 +22,22 @@
     for (var i = 2; i < arguments.length; i++) add(e, arguments[i]);
     return e;
   }
+  // Appends a child (node, text or nested array) to an element; null and false are ignored.
   function add(p, c) {
     if (c === null || c === undefined || c === false) return;
     if (Array.isArray(c)) { c.forEach(function (x) { add(p, x); }); return; }
     p.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
   }
+  // Formats a number with at most d decimals; "-" when there is no number.
   function num(v, d) {
     if (v === null || v === undefined || v === '' || isNaN(v)) return '-';
     try { return Number(v).toLocaleString(undefined, { maximumFractionDigits: d === undefined ? 2 : d }); } catch (e) { return String(v); }
   }
+  // Shortens long text and adds an ellipsis.
   function clip(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+  // Returns the address only when it is https.
   function safeUrl(u) { return /^https:\/\//i.test(u || '') ? u : null; }
+  // A link that opens in a new tab without passing the referrer.
   function extLink(url, text, cls) { return h('a', { class: cls, href: url, target: '_blank', rel: 'noopener noreferrer', text: text }); }
 
   /* ---- Oracle documentation referenced by the findings (shared with the dashboard, see app.js) ---- */
@@ -58,26 +64,34 @@
     });
     return { list: list, byUrl: byUrl };
   }
+  // The report type: AWR, ASH or Statspack.
   function typ(A) { var t = A.meta && A.meta.reportType; return t === 'ASH' || t === 'Statspack' ? t : 'AWR'; }
+  // The wording for "time" in this report type.
   function timeLabel(A) { var t = typ(A); return t === 'ASH' ? 'active session time' : t === 'Statspack' ? 'DB time (Statspack)' : 'DB time'; }
   var TM = 'Apodofos\u2122 is a trademark of Wissam HANNA (French trade mark application no. 5322937, not yet registered).';
+  // The product name carried by the analysis.
   function product(A) { return (A.meta && A.meta.product) || 'Apodofos Report Analyzer'; }
   /* ---- the application version shown on screen and on every printed report: never a made-up number ---- */
+  // Keeps only a well formed version number (build metadata removed), otherwise empty.
   function cleanVersion(v) { v = String(v || '').split('+')[0]; return /^\d+(\.\d+){1,3}(-[0-9A-Za-z.\-]+)?$/.test(v) ? v : ''; }
   /* app: what the running application reported (desktop host only); engine: meta.analyzerVersion, which saved pages carry too */
+  // The version text: the running application's version, plus the analysis engine's when they differ.
   function versionText(app, engine) {
     app = cleanVersion(app); engine = cleanVersion(engine);
     if (app && engine && app !== engine) return app + ' (analysis engine ' + engine + ')';
     return app || engine;
   }
+  // A titled section of the printed report.
   function sec(title, cls) { return h('section', { class: 'rpt-sec ' + (cls || '') }, h('h2', { text: title })); }
 
+  // The health score ring of the printed report.
   function ring(A) {
     var NS = 'http://www.w3.org/2000/svg', hl = A.health, unreliable = hl.reliable === false;
     var score = Math.max(0, Math.min(100, +hl.score || 0)), C = 2 * Math.PI * 52;
     var col = score >= 85 ? '#15803d' : score >= 70 ? '#0e7690' : score >= 50 ? '#b45309' : '#c81e1e';
     var s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 120 120'); s.setAttribute('class', 'rpt-ring'); s.setAttribute('role', 'img');
     s.setAttribute('aria-label', unreliable ? 'Health score not reliable' : 'Health score ' + score + ' out of 100');
+    // Adds one circle (track or score arc) to the ring.
     function circle(cls, stroke, dash) {
       var c = document.createElementNS(NS, 'circle');
       c.setAttribute('cx', 60); c.setAttribute('cy', 60); c.setAttribute('r', 52); c.setAttribute('fill', 'none'); c.setAttribute('stroke', stroke); c.setAttribute('stroke-width', 10);
@@ -93,6 +107,7 @@
     return s;
   }
 
+  // Cover block: product, database name, report window and generation date.
   function cover(A, o) {
     var m = A.meta, name = [m.dbName, m.instance && m.instance !== m.dbName ? m.instance : ''].filter(Boolean).join(' / ') || m.sourceFile || (typ(A) + ' report');
     var facts = [['Oracle release', m.release], ['Host', m.host], ['Window', m.beginTime && m.endTime ? m.beginTime + '  →  ' + m.endTime : ''],
@@ -106,6 +121,7 @@
       h('p', { class: 'rpt-gen', text: 'Report generated ' + o.now.toLocaleString() + (o.version ? '  ·  Apodofos ' + o.version : '') + '  ·  analysed offline on this computer' }));
   }
 
+  // Section "Overall health": score, severity counts and the plain-English summary.
   function health(A) {
     var hl = A.health, s = sec('Overall health', 'rpt-health');
     var chips = h('div', { class: 'rpt-chips' });
@@ -117,6 +133,7 @@
     return s;
   }
 
+  // Warnings about the report and the data quality note.
   function quality(A) {
     var dq = A.dataQuality, out = [];
     if (dq.alerts.length) out.push(h('div', { class: 'rpt-alert' }, h('strong', { text: 'Warning about this report' }), h('ul', null, dq.alerts.map(function (n) { return h('li', { text: n }); }))));
@@ -125,6 +142,7 @@
     return out;
   }
 
+  // Section "Key numbers".
   function kpis(A) {
     if (!A.kpis.length) return null;
     var s = sec('Key numbers', 'rpt-kpis'), g = h('div', { class: 'rpt-kpigrid' });
@@ -139,6 +157,7 @@
     s.appendChild(g); return s;
   }
 
+  // Section "Fix first": the ranked action plan.
   function plan(A) {
     if (!A.actionPlan.length) return null;
     var s = sec('Fix first', 'rpt-plan'), ol = h('ol', { class: 'rpt-planlist' });
@@ -152,6 +171,7 @@
     s.appendChild(ol); return s;
   }
 
+  // Section "Root causes" with their related findings.
   function causes(A) {
     if (!A.rootCauses.length) return null;
     var s = sec('Root causes', 'rpt-causes'), ul = h('ul', { class: 'rpt-causelist' });
@@ -163,11 +183,13 @@
     s.appendChild(ul); return s;
   }
 
+  // A titled block inside a finding.
   function sub(title, node) { return h('div', { class: 'rpt-sub' }, h('h4', { text: title }), node); }
 
   /* the "[3]" in front of a citation: a link to that entry of the reference list (it stays a link in the PDF) */
   function refMark(r) { return h('a', { class: 'rpt-refn', href: '#rpt-ref-' + r.n, text: '[' + r.n + ']' }); }
 
+  // One finding in full: explanation, evidence, steps, SQL and documentation.
   function finding(A, f, n, refs) {
     var imp = Math.max(0, Math.min(100, +f.impact || 0));
     var card = h('article', { class: 'rpt-f sev-' + f.severity, id: 'rpt-f-' + n },
@@ -205,6 +227,7 @@
     return card;
   }
 
+  // Sections "Findings" (index, then each one) and "Checked and healthy".
   function findings(A, refs) {
     var real = A.findings.filter(function (f) { return f.severity !== 'Ok'; }), ok = A.findings.filter(function (f) { return f.severity === 'Ok'; });
     var s = sec('Findings', 'rpt-findings');
@@ -233,6 +256,7 @@
     return out;
   }
 
+  // Section "Charts"; returns the section, which draws the charts once it is on the page.
   function charts(A, o) {
     if (!A.charts.length || !window.AwrCharts || o.charts === false) return null;
     var s = sec('Charts', 'rpt-charts'), groups = {}, order = [];
@@ -250,6 +274,7 @@
       });
       s.appendChild(grid);
     });
+    // Draws the charts of the printed report once they are on the page (they measure their width).
     s._draw = function () {
       toDraw.forEach(function (x) {
         try { var spec = JSON.parse(JSON.stringify(x[1])); window.AwrCharts.render(x[0], spec, { animate: false, tooltip: false, height: 170 }); }
@@ -259,6 +284,7 @@
     return s;
   }
 
+  // Section "Top SQL statements" with the text of the heaviest ones.
   function topSql(A) {
     if (!A.topSql.length) return null;
     var s = sec('Top SQL statements', 'rpt-sqlset'), rows = A.topSql.slice(0, 15);
@@ -282,6 +308,7 @@
     if (!refs.list.length) return null;
     var s = sec(REF_TITLE, 'rpt-refs'), ol = h('ol', { class: 'rpt-reflist' });
     var ok = A.findings.filter(function (f) { return f.severity === 'Ok'; }), real = A.findings.filter(function (f) { return f.severity !== 'Ok'; });
+    // A link from a reference back to a finding that cites it.
     function cite(f) {
       var healthy = f.severity === 'Ok', n = (healthy ? ok : real).indexOf(f) + 1;
       return h('li', null, h('a', { href: (healthy ? '#rpt-ok-' : '#rpt-f-') + n, text: (healthy ? 'Healthy check: ' : 'Finding ' + n + ': ') + f.title }));
@@ -299,6 +326,7 @@
     s.appendChild(ol); return s;
   }
 
+  // Section "About this report": database and report facts and analyzer notes.
   function facts(A) {
     var m = A.meta, s = sec('About this report', 'rpt-about');
     var rows = [['Database', [m.dbName, m.dbId ? '(' + m.dbId + ')' : ''].filter(Boolean).join(' ')], ['Instance', m.instance ? m.instance + (m.rac ? ' (RAC)' : '') : ''],
@@ -313,6 +341,7 @@
     return s;
   }
 
+  // Footer: disclaimer, trademarks and licence.
   function foot(A, o) {
     return h('footer', { class: 'rpt-foot' },
       h('p', { text: 'Generated by ' + product(A) + (o.version ? ' ' + o.version : '') + '. The analysis is rule-based guidance computed from the report you supplied; verify important findings against your system before acting. ' +
@@ -335,6 +364,7 @@
     var refs = references(A);
     add(root, findings(A, refs));
     var ch = charts(A, o); add(root, ch); add(root, topSql(A)); add(root, referenceList(A, refs)); add(root, facts(A)); add(root, foot(A, o));
+    // Draws the charts after the report has been attached to the page.
     root._afterAttach = function () { if (ch && ch._draw) ch._draw(); };
     return root;
   }
