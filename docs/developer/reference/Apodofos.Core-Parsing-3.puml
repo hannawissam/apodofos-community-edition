@@ -1,0 +1,47 @@
+@startuml
+title Apodofos.Core: Parsing 3
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class NumberParser {
+  static NumberConvention Current
+  static bool HasScope
+  static IDisposable Use(NumberConvention convention, bool mixedDecimals
+  static double? Parse(string? text)
+  static double? Parse(string? text, NumberConvention convention)
+  static string Format(double v, string format
+  static double ParseOrZero(string? text)
+  static double? ParseMinutes(string? text)
+  static double? FirstNumberIn(string? text)
+}
+class Scope {
+  void Dispose()
+}
+class ReportIntegrity {
+  static void InspectRaw(AwrReport report, string? content)
+  static bool TryParseTime(string? text, out DateTime value)
+  static List<string> Consistency(AwrReport report)
+}
+class ReportTextDecoder {
+  static string Decode(byte[] bytes)
+  static string ReadFile(string path)
+}
+class StatspackNormalizer {
+  static string CanonicalTitle(string raw)
+  static bool IsIdleEvent(string name)
+  static string WaitClassOf(string name)
+  static void Normalize(AwrReport report, string[] lines)
+}
+class StatspackTextParser {
+  static AwrReport Parse(string text, string sourcePath
+}
+class Section <<record>> {
+  (int Start, int End, string Raw)
+}
+NumberParser --> Scope
+StatspackNormalizer --> NumberParser
+StatspackTextParser --> NumberParser
+StatspackTextParser --> Section
+StatspackTextParser --> StatspackNormalizer
+@enduml

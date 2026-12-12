@@ -14,6 +14,7 @@ namespace Apodofos.Core.Analysis;
 /// </summary>
 public static class CoverageMap
 {
+    /// <summary>One row of the coverage map: a topic and what the analyzer checks for it.</summary>
     public sealed record Entry(string Title, string Kinds, bool Core, string Consumers, string? Note)
     {
         public bool IsAwr => Kinds.Contains('A');

@@ -10,6 +10,7 @@ using Apodofos.Core.Providers;
 
 namespace Apodofos.Cli;
 
+/// <summary>Command line entry point: reads the options, loads one report and writes the text, HTML, JSON or script output.</summary>
 internal static class Program
 {
     private const int ExitOk = 0, ExitUsage = 1, ExitUnreadable = 2, ExitInvalid = 3, ExitError = 4;

@@ -3,6 +3,7 @@
 
 namespace Apodofos.Core.Model;
 
+/// <summary>Whether the report file is HTML or plain text.</summary>
 public enum AwrReportFormat { Html, Text }
 
 /// <summary>Which Oracle report family a parsed report belongs to; rules declare the kinds they apply to.</summary>

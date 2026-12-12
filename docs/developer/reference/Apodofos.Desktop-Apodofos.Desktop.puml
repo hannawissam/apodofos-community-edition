@@ -1,0 +1,22 @@
+@startuml
+title Apodofos.Desktop: Apodofos.Desktop
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class MainForm {
+  MainForm(string? initialFile)
+}
+class Placement <<record>> {
+  (int X, int Y, int W, int H, bool Max)
+}
+class Program {
+}
+class WebView2Network {
+  static readonly IReadOnlyList<string> Switches
+  static string BrowserArguments
+}
+MainForm --> Placement
+MainForm --> WebView2Network
+Program --> MainForm
+@enduml

@@ -1,0 +1,77 @@
+@startuml
+title Apodofos.Core: Rules 2
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class CoverageGapRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+class IoAndMemoryRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+  static List<(string Ts, double Reads, double RdMs, double Writes, d...
+}
+class IoFunctionAndCheckpointRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+interface IRule {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+class SeverityMath {
+  static Severity Raise(Severity s)
+  static Severity Lower(Severity s)
+  static Severity AtMost(Severity s, Severity max)
+  static Severity FromDbTimePct(double pct)
+  static Severity ForLoad(AnalysisContext ctx, Severity s)
+  static bool LightLoad(AnalysisContext ctx)
+}
+class RuleHelpers {
+  static AwrRow? FirstRow(this AwrTable? t)
+  static AwrRow? Find(this AwrTable? t, Func<AwrRow, bool> predicate)
+  static double? Val(this AwrRow? r, params string[] columns)
+  static string Txt(this AwrRow? r, params string[] columns)
+  static double? Val(this AwrRow r, params string[] columns)
+  static string Txt(this AwrRow r, params string[] columns)
+  static string Clean(string? s)
+  static (int Major, int Minor) Version(AnalysisContext ctx)
+  static bool AtLeast(AnalysisContext ctx, int major, int minor
+  static bool IsPdbReport(AnalysisContext ctx)
+  static bool IsEbsSeededOwner(AnalysisContext ctx, string? owner)
+  static bool IsIotIndexName(string? name)
+  ... 14 more
+}
+class LoadAndEfficiencyRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+  static List<Evidence> RatioEvidence(AnalysisContext ctx)
+}
+class ResourceManagerRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+class RacRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+CoverageGapRules --> SeverityMath
+CoverageGapRules ..|> IRule
+IoAndMemoryRules --> RuleHelpers
+IoAndMemoryRules --> SeverityMath
+IoAndMemoryRules ..|> IRule
+IoFunctionAndCheckpointRules --> RuleHelpers
+IoFunctionAndCheckpointRules --> SeverityMath
+IoFunctionAndCheckpointRules ..|> IRule
+LoadAndEfficiencyRules --> RuleHelpers
+LoadAndEfficiencyRules --> SeverityMath
+LoadAndEfficiencyRules ..|> IRule
+RacRules --> RuleHelpers
+RacRules --> SeverityMath
+RacRules ..|> IRule
+ResourceManagerRules --> RuleHelpers
+ResourceManagerRules --> SeverityMath
+ResourceManagerRules ..|> IRule
+@enduml

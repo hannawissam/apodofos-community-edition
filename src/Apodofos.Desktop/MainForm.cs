@@ -103,6 +103,7 @@ public sealed class MainForm : Form, IHostPlatform
     }
 
     // ---- window placement (<data folder>\window.json); the recent list belongs to the host (recent.json) ----
+    /// <summary>Saved window size and position.</summary>
     private sealed record Placement(int X, int Y, int W, int H, bool Max);
 
     private string PlacementFile => Path.Combine(_dataDir, "window.json");

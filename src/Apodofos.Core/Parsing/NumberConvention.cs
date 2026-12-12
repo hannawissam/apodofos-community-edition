@@ -159,6 +159,7 @@ public static partial class NumberConventions
     /// <summary>Real evidence for BOTH decimal characters in one report (a few stray tokens do not count).</summary>
     internal static bool IsMixed(NumberConventionDetection d) => d.EuropeanVotes >= 5 && d.InvariantVotes >= 5;
 
+    /// <summary>Result of reading one number under a given convention.</summary>
     internal sealed class Parsed(NumberConventionDetection? detection, IDisposable? scope, bool mixed = false) : IDisposable
     {
         /// <summary>Records the decision (and the raw-content integrity facts) on the report.</summary>

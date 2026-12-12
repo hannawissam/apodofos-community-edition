@@ -1,0 +1,76 @@
+@startuml
+title Apodofos.Host: Apodofos.Host
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class DataDirectoryMigration {
+  static void Run(string localAppData, ProductInfo product)
+}
+class HostMessageRouter {
+  HostMessageRouter(HostSession session, IHostPlatform platform)
+  async Task HandleAsync(string json, IReadOnlyList<string>? droppedP...
+}
+class LoadedReport <<record>> {
+  (ReportLoadOutcome Outcome, string? PayloadJson)
+}
+class HostSession {
+  const string AppTitle
+  HostSession(IHostPlatform platform, RecentStore recent, string appV...
+  RecentStore Recent
+  string? CurrentPath
+  AnalysisResult? LastAnalysis
+  string? LastReportHtml
+  string? LastReportName
+  bool IsReady
+  bool IsBusy
+  string DefaultTitle
+  async Task OnPageReadyAsync(string? initialFile)
+  async Task OpenDialogAsync()
+  ... 13 more
+}
+class FileFilter <<record>> {
+  (string Label, string[] Patterns)
+}
+enum HostMessageKind {
+  Info
+  Warning
+  Error
+}
+interface IHostPlatform {
+  bool IsClosed
+  string DataDirectory
+  Task<string?> PickOpenFileAsync(string title, IReadOnlyList<FileFil...
+  Task<string?> PickSaveFileAsync(string title, IReadOnlyList<FileFil...
+  Task SetClipboardAsync(string text)
+  Task PrintAsync()
+  Task<bool> PrintToPdfAsync(string path)
+  Task OpenUrlAsync(string url)
+  Task ShowMessageAsync(HostMessageKind kind, string text)
+  void SetWindowTitle(string title)
+  Task RunScriptAsync(string script)
+  void SetBusy(bool on)
+}
+class RecentItem <<record>> {
+  (string Path, string Type, string Opened)
+}
+class RecentStore {
+  const int MaxItems
+  RecentStore(string dataDirectory, Func<DateTime>? today
+  IReadOnlyList<RecentItem> Items
+  void Add(string path, string type)
+  void Remove(string path)
+  void Clear()
+}
+HostMessageRouter --> HostMessageKind
+HostMessageRouter --> HostSession
+HostMessageRouter --> IHostPlatform
+HostSession --> FileFilter
+HostSession --> HostMessageKind
+HostSession --> IHostPlatform
+HostSession --> LoadedReport
+HostSession --> RecentStore
+IHostPlatform --> FileFilter
+IHostPlatform --> HostMessageKind
+RecentStore --> RecentItem
+@enduml

@@ -1,0 +1,48 @@
+@startuml
+title Apodofos.Core: Parsing 1
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class AshInfoExtractor {
+  static bool LooksLikeAsh(AwrReport report)
+  static void Populate(AwrReport report)
+  static double? ParseMinutes(string? text)
+}
+class AshReportLoader {
+  static AwrReport LoadContent(string content, string sourceName
+}
+class AshTextParser {
+  static AwrReport Parse(string text, string sourcePath
+}
+class Col <<record>> {
+  (int Start, int End)
+}
+class Tok <<record>> {
+  (int Start, string Text)
+}
+class AwrHtmlParser {
+  static AwrReport Parse(string html, string sourcePath
+  static string Clean(string? raw)
+}
+class AwrInfoExtractor {
+  static void Populate(AwrReport report)
+}
+class AwrFormatException {
+}
+class AwrReportLoader {
+  static AwrReport LoadFile(string path)
+  static AwrReport LoadContent(string content, string sourceName
+}
+AshReportLoader --> AshInfoExtractor
+AshReportLoader --> AshTextParser
+AshReportLoader --> AwrFormatException
+AshReportLoader --> AwrHtmlParser
+AshTextParser --> AshInfoExtractor
+AshTextParser --> Col
+AshTextParser --> Tok
+AwrHtmlParser --> AwrFormatException
+AwrHtmlParser --> AwrInfoExtractor
+AwrReportLoader --> AwrFormatException
+AwrReportLoader --> AwrHtmlParser
+@enduml

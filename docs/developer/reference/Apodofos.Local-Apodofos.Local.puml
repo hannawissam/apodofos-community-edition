@@ -1,0 +1,32 @@
+@startuml
+title Apodofos.Local: Apodofos.Local
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class LocalHostPlatform {
+  LocalHostPlatform(string dataDirectory)
+  bool IsClosed
+  string DataDirectory
+  ChannelReader<string> ScriptReader
+  Task<string?> PickOpenFileAsync(string title, IReadOnlyList<FileFil...
+  Task<string?> PickSaveFileAsync(string title, IReadOnlyList<FileFil...
+  Task SetClipboardAsync(string text)
+  Task PrintAsync()
+  Task<bool> PrintToPdfAsync(string path)
+  Task OpenUrlAsync(string url)
+  Task ShowMessageAsync(HostMessageKind kind, string text)
+  void SetWindowTitle(string title)
+  ... 2 more
+}
+class LocalShell {
+  const long MaxUploadBytes
+  LocalShell(string? initialFile
+  static bool IsLoopbackAddress(IPAddress address)
+  static bool TokenMatches(HttpRequest request, string token)
+  async Task<string> StartAsync(int requestedPort
+  void OpenBrowser(string url)
+  async Task WaitForShutdownAsync()
+}
+LocalShell --> LocalHostPlatform
+@enduml

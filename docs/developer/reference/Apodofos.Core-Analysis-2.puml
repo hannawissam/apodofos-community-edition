@@ -1,0 +1,84 @@
+@startuml
+title Apodofos.Core: Analysis 2
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class SqlSummary {
+  string SqlId
+  string Module
+  double? ElapsedSec
+  double? CpuSec
+  double? IoWaitSec
+  double? Executions
+  double? ElapsedPerExecSec
+  double? BufferGets
+  double? PhysicalReads
+  double? PctDbTime
+  double? PctCpu
+  double? PctIo
+  ... 5 more
+}
+class DataQualityReport {
+  string Level
+  List<string> Notes
+  List<string> Alerts
+  string HealthNote
+}
+class RootCauseGroup {
+  string Id
+  string Title
+  string Summary
+  List<string> FindingIds
+  string LeadFindingId
+  double ImpactPct
+}
+class ActionItem {
+  int Rank
+  string Action
+  string Why
+  double ExpectedImpactPct
+  string ExpectedImpact
+  string Effort
+  string Risk
+  Confidence Confidence
+  List<string> FindingIds
+}
+class AnalysisResult {
+  ReportMeta Meta
+  HealthSummary Health
+  List<Kpi> Kpis
+  List<Finding> Findings
+  List<ChartSpec> Charts
+  List<TableDto> Tables
+  List<SqlSummary> TopSql
+  List<string> Warnings
+  List<Apodofos.Core.Knowledge.DocDto> Docs
+  Dictionary<string, List<string>> SectionDocs
+  DataQualityReport DataQuality
+  List<RootCauseGroup> RootCauses
+  ... 1 more
+}
+class AshChartBuilder {
+  static List<ChartSpec> Build(AnalysisContext ctx)
+}
+class AshSummary {
+  static HealthSummary BuildHealth(AnalysisContext ctx, List<Finding>...
+  static List<Kpi> BuildKpis(AnalysisContext ctx)
+  static List<SqlSummary> BuildTopSql(AnalysisContext ctx)
+}
+class ChartBuilder {
+  static List<ChartSpec> Build(AnalysisContext ctx)
+}
+class CoverageMap {
+  static IReadOnlyList<Entry> Entries
+  static Entry? Find(string tableTitle)
+  static IReadOnlyList<(string Name, string[] Prefixes)> CoreSections...
+}
+AnalysisResult --> ActionItem
+AnalysisResult --> DataQualityReport
+AnalysisResult --> RootCauseGroup
+AnalysisResult --> SqlSummary
+AshSummary --> SqlSummary
+ChartBuilder --> AshChartBuilder
+@enduml

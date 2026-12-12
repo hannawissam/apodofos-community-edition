@@ -5,6 +5,7 @@ using System.Text.Json;
 
 namespace Apodofos.Host;
 
+/// <summary>One entry of the recent files list.</summary>
 public sealed record RecentItem(string Path, string Type, string Opened);
 
 /// <summary>

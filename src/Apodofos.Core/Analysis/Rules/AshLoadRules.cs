@@ -178,6 +178,7 @@ public sealed class AshLoadRules : IRule
 
     // ------------------------------------------------------------------------------------------ activity over time
 
+    /// <summary>One time slice of ASH activity.</summary>
     internal sealed record Slot(string Label, double Minutes, double Count, List<(string Event, double Pct)> Events);
 
     internal static List<Slot> Slots(AnalysisContext ctx)

@@ -1,0 +1,67 @@
+@startuml
+title Apodofos.Core: Parsing 2
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class AwrTextParser {
+  static AwrReport Parse(string text, string sourcePath
+  static List<string> BuildHeaders(List<List<Token>> headingLines, Li...
+  static List<Token> Tokens(string line)
+  static bool IsDashRuler(string line)
+  static bool IsTildeLine(string line)
+  static bool IsTildeLead(string line)
+  static List<Column> Columns(string ruler)
+  static bool FitsGrid(string line, List<Column> cols)
+  static List<string> SliceRow(string line, List<Column> cols)
+}
+class Column <<record>> {
+  (int Start, int End)
+}
+class Token <<record>> {
+  (int Start, string Text)
+}
+class Draft {
+  int FirstLine
+  string Title
+  List<string> Headers
+  List<string[]> Rows
+}
+class State {
+  readonly string[] Lines
+  readonly bool[] Consumed
+  readonly bool[] Boundary
+  readonly bool[] RulerOk
+  readonly bool[] Used
+  readonly Dictionary<int, int> StackedB
+  int N
+}
+enum NumberConvention {
+  Invariant
+  European
+}
+class NumberConventionDetection <<record>> {
+  (NumberConvention Convention, bool Ambiguous, int EuropeanVotes, in...
+}
+class NumberConventions {
+  static NumberConventionDetection Detect(string? content)
+  static Parsed Begin(string? content)
+  static bool IsMixed(NumberConventionDetection d)
+}
+class Parsed {
+  void Apply(AwrReport report, string? content)
+  void Dispose()
+}
+AwrTextParser --> Column
+AwrTextParser --> Draft
+AwrTextParser --> NumberConventions
+AwrTextParser --> State
+AwrTextParser --> Token
+NumberConventionDetection --> NumberConvention
+NumberConventions --> NumberConvention
+NumberConventions --> NumberConventionDetection
+NumberConventions --> Parsed
+NumberConventions --> Token
+Parsed --> NumberConvention
+Parsed --> NumberConventionDetection
+@enduml

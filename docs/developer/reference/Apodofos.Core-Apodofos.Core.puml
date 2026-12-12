@@ -1,0 +1,16 @@
+@startuml
+title Apodofos.Core: Apodofos.Core
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class ProductInfo <<record>> {
+  (string Name, string Edition, string Slug, string CliName, bool Mig...
+  const string Brand
+  static ProductInfo Current
+  static ProductInfo FromAssembly(Assembly assembly)
+  string DataDirectory(string localAppData)
+  string DefaultDataDirectory
+  string VersionLine(string version)
+}
+@enduml

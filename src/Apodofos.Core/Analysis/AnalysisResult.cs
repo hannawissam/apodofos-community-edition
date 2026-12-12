@@ -3,6 +3,7 @@
 
 namespace Apodofos.Core.Analysis;
 
+/// <summary>Facts about the analysed report and the analyzer that read it.</summary>
 public sealed class ReportMeta
 {
     public string SourceFile { get; set; } = "";
@@ -39,6 +40,7 @@ public sealed class ReportMeta
 /// <summary>Headline number for the dashboard tiles.</summary>
 public sealed record Kpi(string Key, string Label, string Value, string? Unit, string Status, string Hint);
 
+/// <summary>Health score, grade, headline and the plain-English paragraphs shown first.</summary>
 public sealed class HealthSummary
 {
     public int Score { get; set; }
@@ -52,6 +54,7 @@ public sealed class HealthSummary
     public string ReliabilityNote { get; set; } = "";
 }
 
+/// <summary>One named series of values in a chart.</summary>
 public sealed class ChartSeries
 {
     public string Name { get; set; } = "";
@@ -81,6 +84,7 @@ public sealed class ChartSpec
     public string? YLabel { get; set; }
 }
 
+/// <summary>A report table as sent to the user interface.</summary>
 public sealed class TableDto
 {
     public string Id { get; set; } = "";
@@ -91,6 +95,7 @@ public sealed class TableDto
     public List<string[]> Rows { get; set; } = [];
 }
 
+/// <summary>One row of the merged top SQL grid.</summary>
 public sealed class SqlSummary
 {
     public string SqlId { get; set; } = "";
@@ -156,6 +161,7 @@ public sealed class ActionItem
     public List<string> FindingIds { get; set; } = [];
 }
 
+/// <summary>Everything the engine concluded about one report. It is serialised to the JSON payload the user interface reads.</summary>
 public sealed class AnalysisResult
 {
     public ReportMeta Meta { get; set; } = new();

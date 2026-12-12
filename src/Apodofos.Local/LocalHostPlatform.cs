@@ -7,6 +7,7 @@ using Apodofos.Host;
 
 namespace Apodofos.Local;
 
+/// <summary>IHostPlatform for the browser shell: host calls are sent to the page as server events.</summary>
 internal sealed class LocalHostPlatform : IHostPlatform
 {
     private readonly Channel<string> _scripts = Channel.CreateUnbounded<string>(

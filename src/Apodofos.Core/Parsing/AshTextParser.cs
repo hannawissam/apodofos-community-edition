@@ -38,7 +38,9 @@ public static partial class AshTextParser
     [GeneratedRegex(@"^\s{3,}-{20,}\s*$")]
     private static partial Regex Footer();
 
+    /// <summary>A column of a fixed-width text table.</summary>
     private readonly record struct Col(int Start, int End);
+    /// <summary>A piece of a text line with its position.</summary>
     private readonly record struct Tok(int Start, string Text);
 
     public static AwrReport Parse(string text, string sourcePath = "")

@@ -1,0 +1,16 @@
+@startuml
+title Apodofos.Core: Providers 2
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class ReportProviderRegistry {
+  static IReadOnlyList<IReportProvider> All
+  static void Register(IReportProvider provider)
+  static IReadOnlyList<string> FileExtensions
+  static IReportProvider? Resolve(string content, string? fileName)
+  static IReportProvider? ById(string? id)
+  static ProviderResult AnalyzeContent(string content, string sourceN...
+  static ProviderResult AnalyzeFile(string path, string? forcedProvid...
+}
+@enduml

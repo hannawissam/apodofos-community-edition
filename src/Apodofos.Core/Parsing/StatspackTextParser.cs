@@ -23,6 +23,7 @@ namespace Apodofos.Core.Parsing;
 /// </summary>
 public static partial class StatspackTextParser
 {
+    /// <summary>One titled block of a Statspack text report.</summary>
     private sealed record Section(int Start, int End, string Raw);
 
     [GeneratedRegex(@"^\s*(?<t>\S.*?)\s+(?:DB/Inst:|for DB:)\s.*$")]

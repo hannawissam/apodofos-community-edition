@@ -6,6 +6,7 @@ namespace Apodofos.Host;
 /// <summary>One entry of a file dialog filter, e.g. ("HTML dashboard", ["*.html"]).</summary>
 public sealed record FileFilter(string Label, string[] Patterns);
 
+/// <summary>Severity of a message box the shell shows.</summary>
 public enum HostMessageKind { Info, Warning, Error }
 
 /// <summary>

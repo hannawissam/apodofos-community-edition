@@ -5,6 +5,7 @@ using Apodofos.Core.Analysis;
 
 namespace Apodofos.Core.Providers;
 
+/// <summary>Why loading a file succeeded or failed.</summary>
 public enum ReportLoadStatus { Ok, Partial, Unsupported, Unreadable }
 
 /// <summary>Outcome of opening one file. <see cref="Message"/> is empty for <see cref="ReportLoadStatus.Ok"/>.</summary>

@@ -29,6 +29,7 @@ dotnet run --project tools/IconGen -- assets   # regenerate the icon
 - The UI has no external requests: no CDN, fonts or telemetry. Escape all report-derived text before inserting into HTML.
 - Do not send report contents or project details to any external service.
 - Keep parsing tolerant: missing sections must never throw; add warnings instead.
+- Developer documentation is part of every change: when a class, project, flow or screen is added, changed or removed, update `docs/developer/guide.md` and its diagrams, run `python tools/make-documentation.py` (reference, UML and PDF) and commit the result in the same pull request. `DeveloperDocumentationTests` enforces the class reference.
 - Target framework is `net11.0` / `net11.0-windows` (user requirement).
 - Git/GitHub work goes through the `github-manager` agent (`.claude/agents/github-manager.md`): topic branches, Conventional Commits with the Co-Authored-By trailer, PR + squash merge when build and tests are green; never stage `EXAMPLES/` or `EXAMPLES-local/`.
 - New source files carry the SPDX header (`tools/spdx-headers.ps1`). Community code is AGPL-3.0-only. This repository (`hannawissam/apodofos-community-edition`) is the public Community Edition; everything needed to work on it is in this repository.

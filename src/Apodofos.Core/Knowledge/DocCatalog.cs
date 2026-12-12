@@ -51,6 +51,7 @@ public sealed record DocDto(string Id, string Title, string Url, string Book, Li
     public static DocDto From(DocEntry e) => new(e.Id, e.Title, e.FullUrl, e.Book, e.Tags, e.Summary, e.Kinds, e.Releases, e.Section, e.Local);
 }
 
+/// <summary>Shape of the embedded doc-catalog.json file.</summary>
 internal sealed class DocCatalogFile
 {
     public int Schema { get; set; }

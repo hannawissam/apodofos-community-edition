@@ -1,0 +1,24 @@
+@startuml
+skinparam shadowing false
+actor User
+participant "Page (app.js)" as page
+participant MainForm
+participant HostMessageRouter as router
+participant HostSession as session
+participant ReportLoader as loader
+participant "IReportProvider" as provider
+participant DashboardBuilder as builder
+User -> page : Open
+page -> router : {type: "open"}
+router -> session : OpenDialogAsync()
+session -> MainForm : PickOpenFileAsync()
+MainForm --> session : path
+session -> loader : load(path)
+loader -> provider : CanHandle, then Analyze
+provider --> loader : AnalysisResult + sanitised report
+loader --> session : ReportLoadOutcome
+session -> builder : ToJson(analysis, reportHtml, mode)
+builder --> session : payload
+session -> MainForm : RunScriptAsync("window.AwrApp.load(...)")
+MainForm -> page : show the dashboard
+@enduml

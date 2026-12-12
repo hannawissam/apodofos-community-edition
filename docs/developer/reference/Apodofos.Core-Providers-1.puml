@@ -1,0 +1,74 @@
+@startuml
+title Apodofos.Core: Providers 1
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class ReportFormatException {
+}
+class ProviderResult <<record>> {
+  (AnalysisResult Analysis, string ReportHtml)
+}
+interface IReportProvider {
+  string Id
+  string DisplayName
+  string Engine
+  IReadOnlyList<string> FileExtensions
+  bool CanHandle(string content, string? fileName)
+  ProviderResult Analyze(string content, string sourceName)
+}
+class OracleAshProvider {
+  string Id
+  string DisplayName
+  string Engine
+  IReadOnlyList<string> FileExtensions
+  bool CanHandle(string content, string? fileName)
+  ProviderResult Analyze(string content, string sourceName)
+}
+class OracleAwrProvider {
+  string Id
+  string DisplayName
+  string Engine
+  IReadOnlyList<string> FileExtensions
+  bool CanHandle(string content, string? fileName)
+  ProviderResult Analyze(string content, string sourceName)
+}
+class OracleStatspackProvider {
+  string Id
+  string DisplayName
+  string Engine
+  IReadOnlyList<string> FileExtensions
+  bool CanHandle(string content, string? fileName)
+  ProviderResult Analyze(string content, string sourceName)
+}
+enum ReportLoadStatus {
+  Ok
+  Partial
+  Unsupported
+  Unreadable
+}
+class ReportLoadOutcome <<record>> {
+  (ReportLoadStatus Status, string Message, ProviderResult? Result, s...
+}
+class ReportLoader {
+  const long MaxFileBytes
+  const string UnsupportedMessage
+  const string UnreadableMessage
+  static string PartialMessage(string reportType)
+  static bool IsPartial(AnalysisResult a)
+  static ReportLoadOutcome Load(string path, string? forcedProviderId
+  static string IdForType(string reportType)
+}
+IReportProvider --> ProviderResult
+OracleAshProvider --> ProviderResult
+OracleAshProvider ..|> IReportProvider
+OracleAwrProvider --> ProviderResult
+OracleAwrProvider ..|> IReportProvider
+OracleStatspackProvider --> ProviderResult
+OracleStatspackProvider ..|> IReportProvider
+ReportLoadOutcome --> ProviderResult
+ReportLoadOutcome --> ReportLoadStatus
+ReportLoader --> ReportFormatException
+ReportLoader --> ReportLoadOutcome
+ReportLoader --> ReportLoadStatus
+@enduml

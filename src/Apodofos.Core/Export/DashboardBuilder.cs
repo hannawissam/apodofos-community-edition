@@ -61,5 +61,6 @@ public static class DashboardBuilder
         try { return ReadAsset(name); } catch (InvalidOperationException) { return null; }
     }
 
+    /// <summary>The JSON object written into the page: analysis, original report and mode.</summary>
     private sealed record DashboardPayload(AnalysisResult? Analysis, string? ReportHtml, string Mode);
 }
