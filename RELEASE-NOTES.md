@@ -41,7 +41,7 @@ Apodofos™ is a trademark of Wissam HANNA (French trade mark application no. 53
 - Exported files can contain sensitive names (hosts, schemas, SQL text): review them before sharing.
 
 ### Licence
-Free software under **AGPL-3.0-only**, no warranty. The name and logo are not covered by the licence (see TRADEMARK.md). A separate Professional Edition is planned (more Oracle analyses and more database engines); it is not available yet and nothing about its date, price or terms has been announced.
+Free software under **AGPL-3.0-only**, no warranty. The name and logo are not covered by the licence (see TRADEMARK.md).
 
 ## Release history
 
