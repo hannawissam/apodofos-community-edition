@@ -156,8 +156,8 @@ Verify this archive with SHA256SUMS.txt.
 
 $checksumFile = Join-Path $out 'SHA256SUMS.txt'
 $archives = Get-ChildItem $out -File -Filter "*.tar.gz" | Sort-Object Name
-Set-Content -Path $checksumFile -Encoding ascii -Value (
-    $archives | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name }
-)
+# LF line endings, also when packaged on Windows: `sha256sum -c` reads a CR as part of the file name
+$lines = $archives | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name }
+[IO.File]::WriteAllText($checksumFile, (($lines -join "`n") + "`n"), [Text.Encoding]::ASCII)
 
 Write-Host "Linux packages: $out"
