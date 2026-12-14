@@ -1,0 +1,13 @@
+@startuml
+title Apodofos.Cli: Apodofos.Cli
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class Program {
+  static string VersionString()
+  static string VersionLine()
+  static string LicenseText()
+  static string BuildScript(AnalysisResult r)
+}
+@enduml

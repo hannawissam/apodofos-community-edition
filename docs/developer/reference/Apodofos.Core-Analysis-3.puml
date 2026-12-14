@@ -1,0 +1,72 @@
+@startuml
+title Apodofos.Core: Analysis 3
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class Entry <<record>> {
+  (string Title, string Kinds, bool Core, string Consumers, string? N...
+  bool IsAwr
+  bool IsAsh
+  bool IsStatspack
+  string[] ConsumerList
+  bool HasRealConsumer
+}
+class DataQualityAnalyzer {
+  static List<Check> CrossChecks(AnalysisContext ctx)
+  static void AddCrossCheckFinding(AnalysisContext ctx, List<Check> c...
+  static DataQualityReport Assess(AnalysisContext ctx, List<Finding> ...
+  static string ScrubImpossible(string text, out bool changed)
+  static void GuardSeverities(AnalysisContext ctx, List<Finding> find...
+}
+class Check <<record>> {
+  (string Key, string Label, string Detail, bool AffectsShares, bool ...
+}
+enum Severity {
+  Critical
+  High
+  Medium
+  Low
+  Info
+  Ok
+}
+enum Confidence {
+  High
+  Medium
+  Low
+}
+class Evidence <<record>> {
+  (string Label, string Value, string? Note = null)
+}
+class SqlSnippet <<record>> {
+  (string Title, string Code, string? Caution = null)
+}
+class DocRef <<record>> {
+  (string Title, string Url)
+}
+class Finding {
+  string Id
+  Severity Severity
+  string Category
+  string Title
+  string Plain
+  string WhyItMatters
+  string Technical
+  List<Evidence> Evidence
+  List<string> Recommendations
+  List<SqlSnippet> Sql
+  List<DocRef> Docs
+  List<string> SourceViews
+  ... 7 more
+}
+DataQualityAnalyzer --> Check
+DataQualityAnalyzer --> Confidence
+DataQualityAnalyzer --> Evidence
+DataQualityAnalyzer --> Finding
+DataQualityAnalyzer --> Severity
+Finding --> Confidence
+Finding --> DocRef
+Finding --> Evidence
+Finding --> Severity
+Finding --> SqlSnippet
+@enduml

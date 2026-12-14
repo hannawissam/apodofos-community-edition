@@ -1,0 +1,22 @@
+@startuml
+title Apodofos.Core: Export
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+enum DashboardMode {
+  Desktop
+  Export
+}
+class DashboardBuilder {
+  static readonly JsonSerializerOptions JsonOptions
+  static string ReadAsset(string name)
+  static string ToJson(AnalysisResult? analysis, string? reportHtml, ...
+  static string Build(AnalysisResult? analysis, string? reportHtml, D...
+}
+class DashboardPayload <<record>> {
+  (AnalysisResult? Analysis, string? ReportHtml, string Mode)
+}
+DashboardBuilder --> DashboardMode
+DashboardBuilder --> DashboardPayload
+@enduml

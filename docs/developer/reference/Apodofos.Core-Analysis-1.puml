@@ -1,0 +1,91 @@
+@startuml
+title Apodofos.Core: Analysis 1
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class ActionPlanBuilder {
+  static List<ActionItem> Build(List<Finding> findings, List<RootCaus...
+}
+class AnalysisContext {
+  AnalysisContext(AwrReport report)
+  AwrReport Report
+  AwrReportInfo Info
+  Dictionary<string, string> Params
+  Dictionary<string, string> SqlTexts
+  Dictionary<string, double> Efficiency
+  int? Cpus
+  List<DataQualityAnalyzer.Check> SanityChecks
+  List<Finding> Findings
+  double? ElapsedSec
+  double? DbTimeSec
+  double? Aas
+  ... 22 more
+}
+class AnalysisEngine {
+  static string Version
+  static IReadOnlyList<IRule> DiscoverRules()
+  static AnalysisResult Analyze(AwrReport report)
+}
+class ReportMeta {
+  string SourceFile
+  string ReportType
+  string Format
+  string DbName
+  string DbId
+  string Instance
+  string Release
+  string Host
+  string Platform
+  int? Cpus
+  int? Cores
+  double? MemoryGb
+  ... 14 more
+}
+class Kpi <<record>> {
+  (string Key, string Label, string Value, string? Unit, string Statu...
+}
+class HealthSummary {
+  int Score
+  string Grade
+  string Headline
+  List<string> Paragraphs
+  Dictionary<string, int> Counts
+  bool Reliable
+  string ReliabilityNote
+}
+class ChartSeries {
+  string Name
+  List<double?> Values
+}
+class ChartSpec {
+  string Id
+  string Group
+  string Title
+  string? Subtitle
+  string Type
+  List<string> Labels
+  List<ChartSeries> Series
+  string? Unit
+  string? Explain
+  string? TableRef
+  bool LogScale
+  double? Reference
+  ... 3 more
+}
+class TableDto {
+  string Id
+  string Title
+  string? Section
+  string? Summary
+  List<string> Headers
+  List<string[]> Rows
+}
+AnalysisEngine --> ActionPlanBuilder
+AnalysisEngine --> AnalysisContext
+AnalysisEngine --> HealthSummary
+AnalysisEngine --> Kpi
+AnalysisEngine --> ReportMeta
+AnalysisEngine --> TableDto
+ChartSpec --> ChartSeries
+@enduml

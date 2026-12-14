@@ -1,0 +1,20 @@
+@startuml
+title Projects and their references
+skinparam shadowing false
+[Apodofos.Cli]
+[Apodofos.Core]
+[Apodofos.Desktop]
+[Apodofos.Host]
+[Apodofos.Local]
+[Apodofos.Tests]
+[Apodofos.Cli] --> [Apodofos.Core]
+[Apodofos.Cli] --> [Apodofos.Host]
+[Apodofos.Desktop] --> [Apodofos.Core]
+[Apodofos.Desktop] --> [Apodofos.Host]
+[Apodofos.Host] --> [Apodofos.Core]
+[Apodofos.Local] --> [Apodofos.Core]
+[Apodofos.Local] --> [Apodofos.Host]
+[Apodofos.Tests] --> [Apodofos.Core]
+[Apodofos.Tests] --> [Apodofos.Host]
+[Apodofos.Tests] --> [Apodofos.Local]
+@enduml

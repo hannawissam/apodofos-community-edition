@@ -1,0 +1,38 @@
+@startuml
+title Apodofos.Core: Analysis 4
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class LicenceCaveats {
+  const string Diagnostics
+  const string Tuning
+  static bool Needs(string? sql, out bool diagnostics, out bool tuning)
+  static bool IsCovered(string? sql, string? caution)
+  static SqlSnippet Apply(SqlSnippet s)
+  static void Apply(Finding f)
+}
+class RootCauseAnalyzer {
+  static List<RootCauseGroup> Link(AnalysisContext ctx, List<Finding>...
+}
+class Theme <<record>> {
+  (string Key, string Title, string Chain, Func<string, Finding, bool...
+}
+class SanityScan {
+  const double CpuRowTolerance
+  static bool IsCpuRow(string? label)
+  static List<DataQualityAnalyzer.Check> Run(AwrReport report)
+}
+class SqlSafe {
+  static string OneLine(string? text)
+  static string Literal(string? text)
+  static string Identifier(string? value, string variable)
+  static string SqlId(string? value)
+  static string Digits(string? value, string variable)
+}
+class StatspackAdapter {
+  static void Adapt(AnalysisContext ctx)
+}
+RootCauseAnalyzer --> Theme
+StatspackAdapter --> SqlSafe
+@enduml

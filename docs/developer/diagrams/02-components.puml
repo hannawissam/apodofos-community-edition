@@ -1,0 +1,27 @@
+@startuml
+skinparam shadowing false
+package "Shells" {
+  [Apodofos.Desktop\nWinForms + WebView2] as desktop
+  [Apodofos.Local\nloopback web server] as local
+  [Apodofos.Cli\napodofos-report] as cli
+}
+[Apodofos.Host\nsession, messages, recent files] as host
+package "Apodofos.Core" {
+  [Providers] as providers
+  [Parsing] as parsing
+  [Analysis and rules] as analysis
+  [Knowledge\ndocumentation catalog] as knowledge
+  [Export\nDashboardBuilder] as export
+  [Web\nHTML, CSS, JavaScript] as web
+}
+desktop --> host
+local --> host
+host --> providers
+host --> export
+cli --> providers
+cli --> export
+providers --> parsing
+providers --> analysis
+analysis --> knowledge
+export --> web
+@enduml
