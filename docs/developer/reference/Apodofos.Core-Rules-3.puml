@@ -1,0 +1,47 @@
+@startuml
+title Apodofos.Core: Rules 3
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class CdbNoteRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+class StorageOptimizationRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+class ParallelExecutionRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+class SqlRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+  static List<SqlSummary> BuildSqlSummaries(AnalysisContext ctx)
+}
+class StatspackSnapshotRules {
+  string Name
+  ReportKind[] Kinds
+  void Evaluate(AnalysisContext ctx)
+}
+class StatspackWaitRules {
+  string Name
+  ReportKind[] Kinds
+  void Evaluate(AnalysisContext ctx)
+}
+class StatspackEditionRules {
+  string Name
+  ReportKind[] Kinds
+  void Evaluate(AnalysisContext ctx)
+}
+class WaitEventRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+class ZHealthyFindingsRules {
+  string Name
+  void Evaluate(AnalysisContext ctx)
+}
+@enduml

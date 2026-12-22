@@ -1,0 +1,76 @@
+@startuml
+title Apodofos.Core: Model
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+enum AwrReportFormat {
+  Html
+  Text
+}
+enum ReportKind {
+  Awr
+  Ash
+  Statspack
+}
+class AwrReportInfo {
+  string DbName
+  string DbId
+  string InstanceName
+  int InstanceNumber
+  string StartupTime
+  string Release
+  bool IsRac
+  bool? IsCdb
+  string HostName
+  string Platform
+  int? Cpus
+  int? Cores
+  ... 17 more
+}
+class AwrReport {
+  string SourcePath
+  AwrReportFormat Format
+  ReportKind Kind
+  AwrReportInfo Info
+  List<AwrTable> Tables
+  string SanitizedHtml
+  List<string> ParseWarnings
+  Parsing.NumberConvention NumberConvention
+  bool NumberConventionAmbiguous
+  string NumberFormatNote
+  (int European, int Invariant) NumberVotes
+  bool Truncated
+  ... 8 more
+}
+class AwrTable {
+  required string Id
+  required int Index
+  required string Title
+  string? Section
+  string? Summary
+  List<string> Headers
+  List<string[]> Rows
+  Dictionary<string[], HashSet<int>> InvalidCells
+  int ColumnCount
+  bool TitleIs(string title)
+  bool TitleStartsWith(string prefix)
+  bool TitleContains(string fragment)
+  ... 6 more
+}
+class AwrRow <<record>> {
+  (AwrTable Table, string[] Cells)
+  string Label
+  string Str(params string[] columns)
+  double? Num(params string[] columns)
+  double? NumAt(int index)
+  double? NumRaw(int index)
+  string StrAt(int index)
+}
+AwrReport --> AwrReportFormat
+AwrReport --> AwrReportInfo
+AwrReport --> AwrTable
+AwrReport --> ReportKind
+AwrRow --> AwrTable
+AwrTable --> AwrRow
+@enduml

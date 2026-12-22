@@ -1,0 +1,8 @@
+# Protect licensing and legal files.
+*                       @hannawissam
+/LICENSE                @hannawissam
+/NOTICE                 @hannawissam
+/CLA.md                 @hannawissam
+/TRADEMARK.md           @hannawissam
+/THIRD-PARTY-NOTICES.md @hannawissam
+/.github/               @hannawissam

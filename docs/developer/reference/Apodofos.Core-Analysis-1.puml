@@ -1,0 +1,82 @@
+@startuml
+title Apodofos.Core: Analysis 1
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class ActionPlanBuilder {
+  static List<ActionItem> Build(List<Finding> findings, List<RootCaus...
+  static void Settle(AnalysisResult result)
+}
+class AdvisoryAnswers {
+  static int SmallestWorthwhile(IReadOnlyList<double> gains)
+  static double TargetForOneWorkArea(double bytes)
+  static void Apply(AnalysisContext ctx)
+  static Answer? RedoWriteMs(AnalysisContext ctx)
+  static Answer? Pga(AnalysisContext ctx)
+  static Answer? SharedPool(AnalysisContext ctx)
+  static Answer? BufferCache(AnalysisContext ctx)
+}
+class Answer <<record>> {
+  (string Text, string? Size = null)
+}
+class AnalysisContext {
+  AnalysisContext(AwrReport report)
+  AwrReport Report
+  AwrReportInfo Info
+  Dictionary<string, string> Params
+  Dictionary<string, string> SqlTexts
+  Dictionary<string, double> Efficiency
+  int? Cpus
+  List<DataQualityAnalyzer.Check> SanityChecks
+  List<Finding> Findings
+  double? ElapsedSec
+  double? DbTimeSec
+  double? Aas
+  ... 22 more
+}
+class AnalysisEngine {
+  static string Version
+  static IReadOnlyList<IRule> DiscoverRules()
+  static AnalysisResult Analyze(AwrReport report)
+}
+class ReportMeta {
+  string SourceFile
+  string ReportType
+  string Format
+  string DbName
+  string DbId
+  string Instance
+  string Release
+  string Host
+  string Platform
+  int? Cpus
+  int? Cores
+  double? MemoryGb
+  ... 14 more
+}
+class Kpi <<record>> {
+  (string Key, string Label, string Value, string? Unit, string Statu...
+}
+class HealthSummary {
+  int Score
+  string Grade
+  string Headline
+  List<string> Paragraphs
+  Dictionary<string, int> Counts
+  bool Reliable
+  string ReliabilityNote
+}
+class ChartSeries {
+  string Name
+  List<double?> Values
+}
+AdvisoryAnswers --> AnalysisContext
+AdvisoryAnswers --> Answer
+AnalysisEngine --> ActionPlanBuilder
+AnalysisEngine --> AdvisoryAnswers
+AnalysisEngine --> AnalysisContext
+AnalysisEngine --> HealthSummary
+AnalysisEngine --> Kpi
+AnalysisEngine --> ReportMeta
+@enduml

@@ -1,0 +1,64 @@
+@startuml
+title Apodofos.Core: Analysis 3
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class ChangeSafety {
+  static bool IsChange(string code)
+  static bool IsComplete(SqlSnippet snippet)
+  static string Note(string code, string note)
+  static string WithComments(string code)
+  static SqlSnippet WithSafety(SqlSnippet snippet)
+  static void Apply(IEnumerable<Finding> findings)
+}
+class ChartBuilder {
+  static List<ChartSpec> Build(AnalysisContext ctx)
+}
+class CoverageMap {
+  static IReadOnlyList<Entry> Entries
+  static Entry? Find(string tableTitle)
+  static IReadOnlyList<(string Name, string[] Prefixes)> CoreSections...
+}
+class Entry <<record>> {
+  (string Title, string Kinds, bool Core, string Consumers, string? N...
+  bool IsAwr
+  bool IsAsh
+  bool IsStatspack
+  string[] ConsumerList
+  bool HasRealConsumer
+}
+class DataQualityAnalyzer {
+  static List<Check> CrossChecks(AnalysisContext ctx)
+  static void AddCrossCheckFinding(AnalysisContext ctx, List<Check> c...
+  static DataQualityReport Assess(AnalysisContext ctx, List<Finding> ...
+  static string ScrubImpossible(string text, out bool changed)
+  static void GuardSeverities(AnalysisContext ctx, List<Finding> find...
+}
+class Check <<record>> {
+  (string Key, string Label, string Detail, bool AffectsShares, bool ...
+}
+enum Severity {
+  Critical
+  High
+  Medium
+  Low
+  Info
+  Ok
+}
+enum Confidence {
+  High
+  Medium
+  Low
+}
+class Evidence <<record>> {
+  (string Label, string Value, string? Note = null)
+}
+ChangeSafety --> Check
+CoverageMap --> Entry
+DataQualityAnalyzer --> Check
+DataQualityAnalyzer --> Confidence
+DataQualityAnalyzer --> CoverageMap
+DataQualityAnalyzer --> Evidence
+DataQualityAnalyzer --> Severity
+@enduml

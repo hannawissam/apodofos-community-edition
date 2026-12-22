@@ -1,0 +1,24 @@
+@startuml
+left to right direction
+skinparam shadowing false
+actor "Person who is not a DBA" as user
+actor "DBA" as dba
+actor "Script or scheduler" as script
+rectangle "Apodofos Report Analyzer" {
+  usecase "Open an AWR, ASH or Statspack report" as open
+  usecase "Read the plain-English findings" as read
+  usecase "Follow the Fix first plan" as fix
+  usecase "Check evidence and copy SQL" as sql
+  usecase "Explore charts" as charts
+  usecase "Save HTML, PDF or SQL script" as save
+  usecase "Analyze from the command line" as cli
+}
+user --> open
+user --> read
+user --> fix
+user --> save
+dba --> open
+dba --> sql
+dba --> charts
+script --> cli
+@enduml
