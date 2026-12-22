@@ -8,7 +8,7 @@ It only reads the report file that you open. It never connects to a database and
 
 ### Reports
 - **AWR** (HTML and text), **ASH** (HTML and text) and **Statspack** (text). The type is recognised from the content.
-- Reports from Oracle 11g to 19c and later. The rules are calibrated for 19c.
+- AWR layouts from Oracle 11g to 19c and later. The rules are calibrated for 19c.
 - Number formats and character sets of other countries are understood.
 - A missing section never stops the analysis: you get a warning instead.
 
