@@ -179,7 +179,7 @@ Follow `docs/release.md`: set `<Version>` in `Directory.Build.props`, update `RE
 
 # Where the project stands
 
-Read `RELEASE-NOTES.md` for the features. Version 1.3.2 is the current release at the time of writing. It reads AWR, ASH and Statspack reports and ships a Windows desktop application (installer and portable zip), a command line for Windows and Linux, and a browser shell for Linux.
+Read `RELEASE-NOTES.md` for the features. Version 1.3.3 is the current release at the time of writing. It reads AWR, ASH and Statspack reports and ships a Windows desktop application (installer and portable zip), a command line for Windows and Linux, and a browser shell for Linux.
 
 Known limits and natural next steps:
 

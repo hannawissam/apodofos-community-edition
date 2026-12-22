@@ -1,0 +1,10 @@
+@startuml
+title Apodofos.Core: Analysis 5
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class StatspackAdapter {
+  static void Adapt(AnalysisContext ctx)
+}
+@enduml

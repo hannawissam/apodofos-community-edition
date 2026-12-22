@@ -3,6 +3,7 @@
 
 using Apodofos.Core.Knowledge;
 using Apodofos.Core.Model;
+using Apodofos.Core.Parsing;
 using static Apodofos.Core.Analysis.AnalysisContext;
 using static Apodofos.Core.Analysis.Rules.RuleHelpers;
 using D = Apodofos.Core.Knowledge.OracleDocs;
@@ -184,23 +185,70 @@ public sealed class WaitEventRules : IRule
         var valueIdx = RuleHelpers.SegmentValueColumn(seg);
         var valueCol = valueIdx >= 0 ? seg.Headers[valueIdx] : "value";
         var objects = new List<string>();
+        // a segment counter of the same waits can cover only a small part of them (file headers and undo blocks belong to no table)
+        var covered = CoveredByObjects(ctx, seg, valueIdx, eventName);
         foreach (var r in seg.DataRows.Take(5))
         {
             var type = r.Str("Obj. Type", "Object Type");
             var share = r.Str("%Total", "% of Capture");
             var full = RuleHelpers.SegmentName(r);
-            objects.Add(full);
+            // not named as a place to start: Oracle's own dictionary, an object that has no name any more, one with hardly any share
+            if (!OracleOwn.IsSchema(r.Str("Owner")) && r.Str("Owner").Trim(' ', '-').Length > 0 && r.Num("%Total", "% of Capture") is null or >= 5) objects.Add(full);
             f.Evidence.Add(new($"Hot object ({type})", full, $"{r.StrAt(valueIdx)} {valueCol.ToLowerInvariant()}" + (share.Length > 0 ? $", {share}% of total" : "")));
+        }
+        var onTables = TableBlockShare(ctx);
+        if (covered < (onTables is null ? 0.1 : 0.5) && onTables is not >= 0.5)
+        {
+            // the generic advice of this event is about tables and indexes: it does not answer these waits
+            f.Recommendations = [(onTables is null ? "Find the block class first (V$WAITSTAT): it shows where sessions waited. " : "")
+                + $"Do not start with tables or indexes: the ones in '{map.SegmentTable}' explain {(covered < 0.01 ? "less than 1%" : "only " + P(covered.Value * 100, 0))} of these waits."];
+            f.Sql.RemoveAll(s => ChangeSafety.IsChange(s.Code));
+            if (!f.SourceViews.Contains("DBA_HIST_SEG_STAT")) f.SourceViews.Add("DBA_HIST_SEG_STAT");
+            return;
         }
         if (objects.Count > 0)
             f.Recommendations.Insert(0, $"Start with the objects most affected: {string.Join(", ", objects.Take(3))} (from '{map.SegmentTable}').");
 
         var first = seg.DataRows.First();
         var firstShare = first.Num("%Total", "% of Capture") ?? 0;
+        if (OracleOwn.IsSchema(first.Str("Owner")) || first.Str("Owner").Trim(' ', '-').Length == 0)
+        {
+            if (!f.SourceViews.Contains("DBA_HIST_SEG_STAT")) f.SourceViews.Add("DBA_HIST_SEG_STAT");
+            return; // no statement that changes an object of Oracle itself
+        }
         if (firstShare >= 50)
             f.Recommendations.Insert(1, $"One segment ({RuleHelpers.SegmentName(first)}) accounts for {P(firstShare, 0)} of this activity, so a fix aimed at that single object removes most of the problem.");
         TailorSql(ctx, f, eventName, first);
         if (!f.SourceViews.Contains("DBA_HIST_SEG_STAT")) f.SourceViews.Add("DBA_HIST_SEG_STAT");
+    }
+
+    /// <summary>The part of the buffer busy wait time that was spent on blocks of tables and indexes (0 to 1); null when the report has no block classes.</summary>
+    private static double? TableBlockShare(AnalysisContext ctx)
+    {
+        if (ctx.Report.Table("Buffer Wait Statistics") is not { Rows.Count: > 0 } t) return null;
+        double tables = 0, total = 0;
+        foreach (var r in t.DataRows)
+        {
+            var seconds = r.Num("Total Wait Time (s)", "Total Wait Time (sec)") ?? 0;
+            total += seconds;
+            if (r.Str("Class").ToLowerInvariant() is "data block" or "segment header" or "1st level bmb" or "2nd level bmb" or "3rd level bmb" or "extent map" or "free list") tables += seconds;
+        }
+        return total > 0 ? tables / total : null;
+    }
+
+    /// <summary>The part of the waits of this event that the segment counters explain (0 to 1); null when the two do not count the same thing or a figure is missing.</summary>
+    private static double? CoveredByObjects(AnalysisContext ctx, AwrTable seg, int valueIdx, string eventName)
+    {
+        if (!eventName.StartsWith("buffer busy waits", StringComparison.OrdinalIgnoreCase) || valueIdx < 0) return null;
+        var waits = ctx.Report.TableStartingWith("Foreground Wait Events", "Top 10 Foreground Events", "Top 5 Timed Foreground Events", "Top 5 Timed Events", "Top Timed Events")
+            .Find(r => r.Str("Event").Equals(eventName, StringComparison.OrdinalIgnoreCase)).Val("Waits");
+        var first = seg.DataRows.First();
+        if (waits is not > 0 || NumberParser.Parse(first.StrAt(valueIdx)) is not > 0) return null;
+        // the report lists the top segments; the share of the first one gives the total of all of them
+        var listed = seg.DataRows.Sum(r => NumberParser.Parse(r.StrAt(valueIdx)) ?? 0);
+        var share = first.Num("%Total", "% of Capture") ?? 0;
+        var all = share > 0 ? Math.Max(listed, NumberParser.Parse(first.StrAt(valueIdx))!.Value * 100 / share) : listed;
+        return all / waits.Value;
     }
 
     /// <summary>Replaces the generic placeholder snippets by statements for the actual hottest segment (table / partition / index).</summary>
@@ -333,7 +381,8 @@ public sealed class WaitEventRules : IRule
         foreach (var x in rows.Where(x => x.Sec / total * 100 >= 10).Take(3))
         {
             if (!BlockClassAdvice.TryGetValue(x.Class, out var adv) || !seen.Add(adv.Action)) continue;
-            f.Recommendations.Insert(Math.Min(1, f.Recommendations.Count), $"{x.Class} ({P(x.Sec / total * 100, 0)} of the waiting): {adv.Meaning}. {adv.Action}");
+            // the advice for the block class leads when the tables explain hardly any of the waits
+            f.Recommendations.Insert(f.Recommendations.Count == 1 && f.Recommendations[0].StartsWith("Do not start", StringComparison.Ordinal) ? 0 : Math.Min(1, f.Recommendations.Count), $"{x.Class} ({P(x.Sec / total * 100, 0)} of the waiting): {adv.Meaning}. {adv.Action}");
         }
         if (!f.SourceViews.Contains("DBA_HIST_WAITSTAT")) f.SourceViews.Add("DBA_HIST_WAITSTAT");
     }

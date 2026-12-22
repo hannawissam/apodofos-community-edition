@@ -267,7 +267,12 @@ public sealed class LoadAndEfficiencyRules : IRule
         }
 
         var execToParse = ctx.Eff("Execute to Parse %");
-        if (execToParse is < 50 && parses > 100)
+        // what Oracle parses and runs for itself says nothing about the application
+        var ownParses = OracleOwn.PerSecond(ctx, "SQL ordered by Parse Calls", "Parse Calls");
+        var appParses = parses - ownParses;
+        var appExecs = execs - OracleOwn.PerSecond(ctx, "SQL ordered by Executions", "Executions");
+        var ownDominates = ownParses > 0 && (appParses is not > 100 || appExecs is > 0 && (1 - appParses / appExecs) * 100 >= 50);
+        if (execToParse is < 50 && parses > 100 && !ownDominates)
         {
             var scc = RuleHelpers.Param(ctx, "session_cached_cursors");
             ctx.Add(new Finding

@@ -1,5 +1,16 @@
 # Apodofos Report Analyzer: release notes
 
+## 1.3.3 (2026-12-22)
+
+Corrections to findings and recommendations. No new features. Please update.
+
+### Corrected
+- **Oracle's own statements are not blamed on the application.** Oracle runs statements for itself, for example to look for undo space. When a report shows them running very often, they now get their own entry with the usual cause, instead of advice to change the application.
+- **The place to start is one that explains the waits.** When sessions wait for the same data block (`buffer busy waits`), a table or an index is named first only if the report shows that it accounts for these waits. Otherwise the finding starts with the kind of block that sessions waited for.
+- **Oracle's own objects are left alone.** Tables of the Oracle dictionary, objects without a name and objects with hardly any share are no longer suggested as a place to start.
+
+As before, the application only reads the report file that you open. It never connects to a database and makes no internet connection.
+
 ## 1.3.2 (2026-12-22)
 
 Apodofos Report Analyzer reads the Oracle performance reports that you already have and explains them: what is wrong, why it matters, and what to fix first. It is free software for Windows and Linux.
