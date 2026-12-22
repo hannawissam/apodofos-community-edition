@@ -686,6 +686,10 @@ The application says the truth: every recommendation answers its own finding, an
 - `void Work_areas_larger_than_their_share_are_named_although_the_advisory_predicts_no_gain()`
 - `void A_limit_is_answered_with_its_own_setting(string resource, bool processes)`
 - `void The_proposed_number_of_processes_does_not_bring_the_finding_back(string peak, string limit, string expected, bool capped)`
+- `void Oracles_own_statements_are_not_blamed_on_the_application()` — What Oracle runs for itself is never blamed on the application, and a statement of the application never hides behind it.
+- `void Only_base_tables_of_the_dictionary_make_a_statement_Oracles_own(string text, bool own)`
+- `void A_table_is_named_first_only_when_it_explains_the_waits(string onTable, string blockClass, bool named)` — 93 of 15,803 waits were on a table, the rest on the header of a data file that grew: the table is not the place to start.
+- `void The_dictionary_a_nameless_object_and_a_tiny_share_are_no_place_to_start(string owner, string name, string share)`
 - `void Every_change_in_the_knowledge_base_takes_its_values_from_the_database()`
 - `void Printed_queries_use_only_columns_and_arguments_that_exist()`
 - `void A_printed_script_runs_in_sqlplus_as_it_is()`

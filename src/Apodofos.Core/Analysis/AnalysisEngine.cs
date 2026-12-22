@@ -70,6 +70,8 @@ public static class AnalysisEngine
 
         // one central pass: licence caveats on AWR/ASH/tuning SQL, impossible values, very short windows
         foreach (var f in ctx.Findings) LicenceCaveats.Apply(f);
+        try { OracleOwn.Apply(ctx); }
+        catch { /* the findings stay as the rules wrote them */ }
         try { AdvisoryAnswers.Apply(ctx); }
         catch (Exception ex) { warnings.Add($"The memory advisories could not be read: {ex.Message}"); }
         try { DataQualityAnalyzer.GuardSeverities(ctx, ctx.Findings, checks); }

@@ -327,7 +327,8 @@ public sealed class SqlRules : IRule
         var t = ctx.Report.Table("SQL ordered by Parse Calls");
         if (t == null || ctx.ElapsedSec is not > 0) return;
         var hot = t.DataRows
-            .Where(r => r.Num("Parse Calls") is { } p && r.Num("Executions") is { } e && e > 0 && p / e > 0.9 && p / ctx.ElapsedSec > 10)
+            .Where(r => r.Num("Parse Calls") is { } p && r.Num("Executions") is { } e && e > 0 && p / e > 0.9 && p / ctx.ElapsedSec > 10
+                && !OracleOwn.IsStatement(OracleOwn.TextOf(ctx, r))) // the application cannot keep Oracle's own cursors open
             .Take(5).ToList();
         if (hot.Count == 0) return;
         ctx.Add(new Finding
@@ -350,9 +351,25 @@ public sealed class SqlRules : IRule
     {
         var t = ctx.Report.Table("SQL ordered by Executions");
         if (t == null || ctx.ElapsedSec is not > 0) return;
-        var chatty = t.DataRows
-            .Where(r => r.Num("Executions") is { } e && e / ctx.ElapsedSec >= 200 && (r.Num("Rows per Exec") ?? 1) < 1.5)
-            .Take(5).ToList();
+        var frequent = t.DataRows.Where(r => r.Num("Executions") is { } e && e / ctx.ElapsedSec >= 200).ToList();
+        var own = frequent.Where(r => OracleOwn.IsStatement(OracleOwn.TextOf(ctx, r))).Take(5).ToList();
+        if (own.Count > 0)
+            ctx.Add(new Finding
+            {
+                Severity = Severity.Info,
+                Category = "Internal",
+                Title = $"Oracle itself ran {own.Count} of its own statements hundreds of times per second",
+                Plain = "These statements do not come from the application. The database runs them on its own dictionary to do its work, and it runs them this often when something keeps it busy.",
+                WhyItMatters = "They are a symptom, and they raise the number of executions and parses of the whole database. Changing the application code would not remove them.",
+                Technical = "Recursive SQL on dictionary or workload repository base tables, recognised by the tables that the statement text names. The executions and parses of these statements are left out of the findings about the application.",
+                Evidence = own.Select(r => new Evidence(r.Str("SQL Id"), $"{N(r.Num("Executions") / ctx.ElapsedSec, 0)} executions/s", OracleOwn.TextOf(ctx, r))).ToList(),
+                Recommendations = own.Select(r => OracleOwn.Cause(OracleOwn.TextOf(ctx, r))).Distinct(StringComparer.Ordinal).ToList(),
+                Docs = [D.Statistics],
+                SourceViews = ["DBA_HIST_SQLSTAT (executions)"],
+                TableRefs = [t.Id],
+                ChartRefs = ["top-sql-execs"]
+            });
+        var chatty = frequent.Where(r => (r.Num("Rows per Exec") ?? 1) < 1.5 && !OracleOwn.IsStatement(OracleOwn.TextOf(ctx, r))).Take(5).ToList();
         if (chatty.Count == 0) return;
         ctx.Add(new Finding
         {

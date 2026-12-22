@@ -128,6 +128,66 @@ public sealed partial class TruthRuleTests
         Assert.Equal(capped, advice.Contains("stopped at the limit", StringComparison.Ordinal));
     }
 
+    private const string UndoSearch = "select name from undo$ where file#=:1 and block#=:2 and ts#=:3 and status$ != 1";
+
+    /// <summary>What Oracle runs for itself is never blamed on the application, and a statement of the application never hides behind it.</summary>
+    [Fact]
+    public void Oracles_own_statements_are_not_blamed_on_the_application()
+    {
+        string[] headers = ["Executions", "Rows Processed", "Rows per Exec", "SQL Id", "SQL Module", "SQL Text"];
+        var runs = Table("SQL ordered by Executions", headers, ["2,577,600", "2,577,600", "1.00", "86708bvah4akq", "", UndoSearch], ["1,440,000", "1,440,000", "1.00", "aaaaaaaaaaaaa", "shop", "select price from items where id = :1"]);
+
+        var own = One("Oracle itself ran 1 of its own", runs);
+        Assert.Equal(Severity.Info, own.Severity);
+        Assert.Contains("undo", Assert.Single(own.Recommendations), StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(own.Sql);
+        Assert.Equal("aaaaaaaaaaaaa", Assert.Single(One("run hundreds of times per second, each", runs).Evidence).Label);
+
+        var parses = Table("SQL ordered by Parse Calls", ["Parse Calls", "Executions", "% Total Parses", "SQL Id", "SQL Module", "SQL Text"], ["2,577,600", "2,577,600", "50", "86708bvah4akq", "", UndoSearch], ["1,440,000", "1,440,000", "30", "aaaaaaaaaaaaa", "shop", "select price from items where id = :1"]);
+        Assert.Equal("aaaaaaaaaaaaa", Assert.Single(One("re-parsed on every execution", parses).Evidence).Label);
+    }
+
+    [Theory]
+    [InlineData("select name from undo$ where file#=:1", true)]
+    [InlineData("update seq$ set increment$=:2 where obj#=:1", true)]
+    [InlineData("select max(maxquerylen) from SYS.WRH$_UNDOSTAT", true)]
+    [InlineData("select sid from v$session where user# = :1", false)]
+    [InlineData("select * from mlog$_orders", false)]
+    [InlineData("select user, col from my_tab", false)]
+    public void Only_base_tables_of_the_dictionary_make_a_statement_Oracles_own(string text, bool own) => Assert.Equal(own, OracleOwn.IsStatement(text));
+
+    private static AwrTable BusyWaits(string waits) => Table("Top 10 Foreground Events by Total Wait Time", ["Event", "Waits", "Total Wait Time (sec)", "Wait Avg(ms)", "% DB time", "Wait Class"], ["buffer busy waits", waits, "3,600", "3.50", "10.0", "Concurrency"]);
+
+    /// <summary>93 of 15,803 waits were on a table, the rest on the header of a data file that grew: the table is not the place to start.</summary>
+    [Theory]
+    [InlineData("93", "file header block", false)]
+    [InlineData("93", "data block", true)]
+    [InlineData("15,000", "file header block", true)]
+    public void A_table_is_named_first_only_when_it_explains_the_waits(string onTable, string blockClass, bool named)
+    {
+        var finding = One("buffer busy waits", BusyWaits("15,803"),
+            Table("Segments by Buffer Busy Waits", ["Owner", "Tablespace Name", "Object Name", "Subobject Name", "Obj. Type", "Buffer Busy Waits", "% of Capture"], ["SHOP", "USERS", "SALES", "", "TABLE", onTable, "100.00"]),
+            Table("Buffer Wait Statistics", ["Class", "Waits", "Total Wait Time (s)", "Avg Time (ms)"], [blockClass, "15,000", "3,500", "3"], ["undo block", "100", "70", "1"]));
+
+        Assert.Equal(named, finding.Recommendations[0].Contains("SHOP.SALES", StringComparison.Ordinal));
+        if (named) return;
+        Assert.StartsWith("file header block (98% of the waiting)", finding.Recommendations[0], StringComparison.Ordinal);
+        Assert.Contains(finding.Recommendations, r => r.Contains("less than 1% of these waits", StringComparison.Ordinal));
+        Assert.DoesNotContain(finding.Recommendations, r => r.Contains("reverse-key", StringComparison.Ordinal) || r.Contains("removes most of the problem", StringComparison.Ordinal));
+        Assert.DoesNotContain(finding.Sql, s => ChangeSafety.IsChange(s.Code));
+    }
+
+    [Theory]
+    [InlineData("SYS", "SEG$", "90.00")]
+    [InlineData("-", "object 4294967295 in container 0", "90.00")]
+    [InlineData("SHOP", "SMALL", "1.00")]
+    public void The_dictionary_a_nameless_object_and_a_tiny_share_are_no_place_to_start(string owner, string name, string share)
+    {
+        var finding = One("buffer busy waits", BusyWaits("10,000"), Table("Segments by Buffer Busy Waits", ["Owner", "Tablespace Name", "Object Name", "Subobject Name", "Obj. Type", "Buffer Busy Waits", "% of Capture"], [owner, "T", name, "", "TABLE", "9,000", share]));
+        Assert.DoesNotContain(finding.Recommendations, r => r.Contains(name, StringComparison.Ordinal));
+        if (owner == "SYS") Assert.DoesNotContain("SEG$", Commands(finding), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Every_change_in_the_knowledge_base_takes_its_values_from_the_database()
     {

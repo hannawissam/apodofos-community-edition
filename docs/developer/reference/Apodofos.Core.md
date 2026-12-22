@@ -437,6 +437,19 @@ One central place that decides which generated SQL and advice needs an Oracle li
 - `static SqlSnippet Apply(SqlSnippet s)`
 - `static void Apply(Finding f)` — Adds the caveat to every snippet that needs it, and to advice text that points at those features.
 
+## OracleOwn
+
+*class* in `src/Apodofos.Core/Analysis/OracleOwn.cs`
+
+What belongs to Oracle itself: the statements that the database runs on its own dictionary, and the schemas that it maintains. They are symptoms of something else. Blaming the application for such a statement, or advising a change of such an object, is a wrong diagnosis.
+
+- `static bool IsStatement(string? text)`
+- `static bool IsSchema(string? owner)`
+- `static double PerSecond(AnalysisContext ctx, string table, string column)` — Per second, how often Oracle's own statements in this section ran or were parsed; the report lists only the top ones, so it is a lower limit.
+- `static string TextOf(AnalysisContext ctx, AwrRow row)`
+- `static string Cause(string text)` — What makes Oracle run this statement often, and what can be done about it.
+- `static void Apply(AnalysisContext ctx)` — A top statement that is Oracle's own gets no tuning advice: it has no application to change and its tables must not be indexed.
+
 ## RootCauseAnalyzer
 
 *class* in `src/Apodofos.Core/Analysis/RootCauseAnalyzer.cs`

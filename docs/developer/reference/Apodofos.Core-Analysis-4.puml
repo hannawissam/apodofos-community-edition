@@ -34,6 +34,14 @@ class LicenceCaveats {
   static SqlSnippet Apply(SqlSnippet s)
   static void Apply(Finding f)
 }
+class OracleOwn {
+  static bool IsStatement(string? text)
+  static bool IsSchema(string? owner)
+  static double PerSecond(AnalysisContext ctx, string table, string c...
+  static string TextOf(AnalysisContext ctx, AwrRow row)
+  static string Cause(string text)
+  static void Apply(AnalysisContext ctx)
+}
 class RootCauseAnalyzer {
   static List<RootCauseGroup> Link(AnalysisContext ctx, List<Finding>...
 }
@@ -53,9 +61,6 @@ class SqlSafe {
   static string SqlId(string? value)
   static string Digits(string? value, string variable)
 }
-class StatspackAdapter {
-  static void Adapt(AnalysisContext ctx)
-}
 Finding --> DocRef
 Finding --> SqlSnippet
 LicenceCaveats --> Finding
@@ -63,8 +68,5 @@ LicenceCaveats --> SqlSnippet
 RootCauseAnalyzer --> Finding
 RootCauseAnalyzer --> Theme
 SqlSnippet --> SqlSafe
-StatspackAdapter --> Finding
-StatspackAdapter --> SqlSafe
-StatspackAdapter --> SqlSnippet
 Theme --> Finding
 @enduml
