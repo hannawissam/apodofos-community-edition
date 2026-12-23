@@ -92,12 +92,12 @@ public class RealTextLayoutTests
         var i = Load().Info;
         Assert.Equal("TESTDB19", i.DbName);
         Assert.Equal("19.0.0.0.0", i.Release);
-        Assert.Equal("659", i.BeginSnapId);
-        Assert.Equal("667", i.EndSnapId);
-        Assert.Equal(121.57, i.ElapsedMinutes);
-        Assert.Equal(1942.31, i.DbTimeMinutes);
-        Assert.Equal(32, i.Cpus);
-        Assert.Equal(235.91, i.MemoryGb);
+        Assert.Equal("1240", i.BeginSnapId);
+        Assert.Equal("1243", i.EndSnapId);
+        Assert.Equal(90.00, i.ElapsedMinutes);
+        Assert.Equal(1350.00, i.DbTimeMinutes);
+        Assert.Equal(24, i.Cpus);
+        Assert.Equal(192.00, i.MemoryGb);
     }
 
     [Fact]
@@ -105,10 +105,10 @@ public class RealTextLayoutTests
     {
         var t = Load().Table("Load Profile");
         Assert.NotNull(t);
-        Assert.Equal(16.0, t!.RowByLabel("DB Time(s)")?.Num("Per Second"));
-        Assert.Equal(6004534.4, t.RowByLabel("Redo size (bytes)")?.Num("Per Second"));
-        Assert.Equal(238.9, t.RowByLabel("Transactions")?.Num("Per Second"));
-        Assert.Equal(25131.5, t.RowByLabel("Redo size (bytes)")?.Num("Per Transaction"));
+        Assert.Equal(15.0, t!.RowByLabel("DB Time(s)")?.Num("Per Second"));
+        Assert.Equal(4250000.0, t.RowByLabel("Redo size (bytes)")?.Num("Per Second"));
+        Assert.Equal(200.0, t.RowByLabel("Transactions")?.Num("Per Second"));
+        Assert.Equal(21250.0, t.RowByLabel("Redo size (bytes)")?.Num("Per Transaction"));
     }
 
     [Fact]
@@ -116,9 +116,9 @@ public class RealTextLayoutTests
     {
         var r = Load();
         var eff = r.EfficiencyPercentages();
-        Assert.Equal(99.79, eff["buffer nowait %"]);
-        Assert.Equal(76.54, eff["parse cpu to parse elapsd %"]);
-        Assert.Equal(99.71, eff["% non parse cpu"]);
+        Assert.Equal(99.40, eff["buffer nowait %"]);
+        Assert.Equal(81.25, eff["parse cpu to parse elapsd %"]);
+        Assert.Equal(99.40, eff["% non parse cpu"]);
         Assert.NotNull(r.Table("Shared Pool Statistics")?.RowByLabel("Memory Usage %"));
     }
 
@@ -130,12 +130,12 @@ public class RealTextLayoutTests
         Assert.NotNull(top);
         var bbw = top!.RowByLabel("buffer busy waits");
         Assert.NotNull(bbw);
-        Assert.Equal(6633272, bbw!.Value.Num("Waits"));
-        Assert.Equal(11.5, bbw.Value.Num("% DB time"));
+        Assert.Equal(5000000, bbw!.Value.Num("Waits"));
+        Assert.Equal(12.3, bbw.Value.Num("% DB time"));
         Assert.Equal("Concurrency", bbw.Value.Str("Wait Class"));
-        Assert.Equal(90100, top.RowByLabel("DB CPU")!.Value.Num("Total Wait Time (sec)", "Time (sec)", "Time"));
+        Assert.Equal(56700, top.RowByLabel("DB CPU")!.Value.Num("Total Wait Time (sec)", "Time (sec)", "Time"));
         var wc = r.Table("Wait Classes by Total Wait Time");
-        Assert.Equal(77.3, wc?.RowByLabel("DB CPU")?.Num("% DB time"));
+        Assert.Equal(70.0, wc?.RowByLabel("DB CPU")?.Num("% DB time"));
     }
 
     [Fact]
@@ -144,11 +144,11 @@ public class RealTextLayoutTests
         var r = Load();
         var tm = r.Table("Time Model Statistics");
         Assert.NotNull(tm);
-        Assert.Equal(99.8, tm!.RowByLabel("sql execute elapsed time")?.Num("% of DB Time"));
+        Assert.Equal(99.0, tm!.RowByLabel("sql execute elapsed time")?.Num("% of DB Time"));
         var sql = r.Table("SQL ordered by Elapsed Time");
         Assert.NotNull(sql);
         Assert.Contains(sql!.DataRows, x => x.Str("SQL Id") == "abcd1234efgh5");
-        Assert.Equal(26.5, sql.DataRows.First(x => x.Str("SQL Id") == "abcd1234efgh5").Num("%Total"));
+        Assert.Equal(25.0, sql.DataRows.First(x => x.Str("SQL Id") == "abcd1234efgh5").Num("%Total"));
     }
 
     [Fact]
@@ -166,9 +166,9 @@ public class RealTextLayoutTests
         var sql = Load().Table("SQL ordered by Elapsed Time")!;
         Assert.Equal(2, sql.Rows.Count);
         var row = sql.DataRows.First();
-        Assert.Equal("e:ONT:cp:wsh/WSHPSGL_SUB", row.Str("SQL Module"));
-        Assert.StartsWith("BEGIN WSH_PICK_LIST", row.Str("SQL Text"));
-        Assert.Equal(82.56, sql.DataRows.Last().Num("Elapsed Time per Exec (s)"));
+        Assert.Equal("order-batch/PICK_RELEASE", row.Str("SQL Module"));
+        Assert.StartsWith("BEGIN PICK_RELEASE", row.Str("SQL Text"));
+        Assert.Equal(81.00, sql.DataRows.Last().Num("Elapsed Time per Exec (s)"));
     }
 
     [Fact]
@@ -176,8 +176,8 @@ public class RealTextLayoutTests
     {
         var t = Load().Table("Tablespace IO Stats")!;
         Assert.Equal(2, t.Rows.Count);
-        Assert.Equal(120000, t.RowByLabel("APPS_TS_TX_DATA")!.Value.Num("Reads"));
-        Assert.Equal(219754, t.RowByLabel("UNDOTBS1")!.Value.Num("Writes"));
+        Assert.Equal(108000, t.RowByLabel("SHOP_DATA")!.Value.Num("Reads"));
+        Assert.Equal(160000, t.RowByLabel("UNDOTBS1")!.Value.Num("Writes"));
     }
 
     [Fact]
@@ -186,8 +186,8 @@ public class RealTextLayoutTests
         var r = Load();
         var cs = r.Table("Cache Sizes")!;
         Assert.Equal("8K", cs.RowByLabel("Buffer Cache")!.Value.Cells[4]);
-        Assert.Equal(40.4, r.TableStartingWith("Host CPU")!.DataRows.First().Num("%User"));
-        Assert.Equal(57.3, r.TableStartingWith("Host CPU")!.DataRows.First().Num("%Idle"));
+        Assert.Equal(43.8, r.TableStartingWith("Host CPU")!.DataRows.First().Num("%User"));
+        Assert.Equal(54.1, r.TableStartingWith("Host CPU")!.DataRows.First().Num("%Idle"));
     }
 
     [Theory, InlineData(""), InlineData("~~~~\n----\n"), InlineData("----\n----\n----\n--- ---\nx")]
