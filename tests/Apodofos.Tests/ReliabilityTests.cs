@@ -359,8 +359,11 @@ public class ReliabilityTests
         var wide = AshHtml().Replace("<td align=\"right\" class='awrnc'>4</td><td align=\"right\" class='awrnc'>4,096M", "<td align=\"right\" class='awrnc'>32</td><td align=\"right\" class='awrnc'>4,096M");
         Assert.NotEqual(AshHtml(), wide);
         var a = Run(wide, "ash.html");
-        Assert.DoesNotContain(a.Findings, f => f.Severity == Severity.Critical && f.Category is "Wait events" or "SQL" or "Hot objects");
-        Assert.All(a.Findings.Where(f => f.Category is "Wait events" or "SQL"), f => Assert.True(f.Severity >= Severity.Medium, $"{f.Severity} {f.Title}"));
+        // a lock is the exception: whoever waits for one cannot go on, however many CPUs are free
+        static bool IsLock(Finding f) => f.Title.StartsWith("'enq: TX - row lock contention'", StringComparison.Ordinal) || f.Title.StartsWith("Application waits (locks)", StringComparison.Ordinal);
+        Assert.Equal(2, a.Findings.Count(IsLock));
+        Assert.DoesNotContain(a.Findings, f => f.Severity == Severity.Critical && !IsLock(f));
+        Assert.All(a.Findings.Where(f => f.Category is "Wait events" or "SQL" && !IsLock(f)), f => Assert.True(f.Severity >= Severity.Medium, $"{f.Severity} {f.Title}"));
     }
 
     [Fact]

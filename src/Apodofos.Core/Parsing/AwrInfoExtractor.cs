@@ -8,8 +8,21 @@ namespace Apodofos.Core.Parsing;
 /// <summary>Fills <see cref="AwrReportInfo"/> from the header tables (same shape in HTML and text reports).</summary>
 internal static class AwrInfoExtractor
 {
+    /// <summary>"132,61228(     1)" and "616,  596" become "132,61228(1)" and "616,596": one spelling in every section and format.</summary>
+    internal static void TidySessionIds(AwrReport report)
+    {
+        foreach (var t in report.Tables)
+            for (var c = 0; c < t.Headers.Count; c++)
+            {
+                if (!t.Headers[c].StartsWith("Sid", StringComparison.OrdinalIgnoreCase) && !t.Headers[c].StartsWith("Blocking Sid", StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var r in t.Rows)
+                    if (c < r.Length && r[c].Length > 0 && char.IsDigit(r[c][0])) r[c] = string.Concat(r[c].Where(ch => !char.IsWhiteSpace(ch)));
+            }
+    }
+
     public static void Populate(AwrReport report)
     {
+        TidySessionIds(report);
         var info = report.Info;
 
         var db = report.TableWithColumns("DB Name", "Release") ?? report.Tables.FirstOrDefault(t => t.HasColumn("DB Name"));

@@ -78,6 +78,7 @@ public sealed class WaitEventRules : IRule
             if (latencyBad || contention) min = 1;
             if (waitClass == "Configuration" || segShare >= 50) min = Math.Min(min, 0.5);
             if (pct < min) continue;
+            if (seconds is < 2 && SeverityMath.LightLoad(ctx)) continue; // a second or two of waiting in a quiet database is nothing to act on
 
             var sev = SeverityMath.FromDbTimePct(pct);
             if (latencyBad) sev = SeverityMath.Raise(sev);
@@ -156,6 +157,7 @@ public sealed class WaitEventRules : IRule
             AttachSegments(ctx, f, name);
             AttachBufferClasses(ctx, f, name);
             AttachEnqueue(ctx, f, name);
+            AttachSequences(ctx, f, name);
             AttachAshContext(ctx, f, name);
             ctx.Add(f);
         }
@@ -165,6 +167,7 @@ public sealed class WaitEventRules : IRule
 
     private static AwrTable? SegmentTableFor(AnalysisContext ctx, string eventName)
     {
+        if (eventName.EndsWith(" temp", StringComparison.OrdinalIgnoreCase)) return null; // temporary data belongs to no table or index
         var map = SegmentMap.FirstOrDefault(m => eventName.StartsWith(m.Event, StringComparison.OrdinalIgnoreCase));
         return map.SegmentTable == null ? null : ctx.Report.Table(map.SegmentTable);
     }
@@ -180,7 +183,21 @@ public sealed class WaitEventRules : IRule
     {
         var map = SegmentMap.FirstOrDefault(m => eventName.StartsWith(m.Event, StringComparison.OrdinalIgnoreCase));
         var seg = SegmentTableFor(ctx, eventName);
+        if (eventName.StartsWith("buffer busy waits", StringComparison.OrdinalIgnoreCase) && RuleHelpers.BufferClassesCover(ctx) is < 0.1
+            && (seg is not { Rows.Count: > 0 } || CoveredByObjects(ctx, seg, RuleHelpers.SegmentValueColumn(seg), eventName) is < 0.1))
+        {
+            // neither section is about these waits, so the report names no block and no object
+            f.Recommendations =
+            [
+                "This report does not show where the sessions waited: its block and segment sections account for hardly any of these waits. Find the object first (SQL below), in the database that the application uses.",
+                "What helps depends on the object: for an index on a sequence or a date a reverse-key or hash-partitioned index and a larger sequence cache, for a table fewer sessions on the same blocks."
+            ];
+            f.Sql = [new("Objects with the most buffer busy waits since startup", "SELECT *\nFROM  (SELECT owner, object_name, subobject_name, object_type, value AS waits\n       FROM   v$segment_statistics\n       WHERE  statistic_name = 'buffer busy waits' AND value > 0\n       ORDER  BY value DESC)\nWHERE ROWNUM <= 10;", "In a multitenant database connect to the pluggable database of the application.")];
+            return;
+        }
         if (seg == null || seg.Rows.Count == 0) return;
+        // only dictionary objects of Oracle in the list: they are not what the sessions of the application waited for
+        if (!eventName.StartsWith("buffer busy waits", StringComparison.OrdinalIgnoreCase) && seg.DataRows.All(r => OracleOwn.IsSchema(r.Str("Owner")))) return;
         f.TableRefs.Add(seg.Id);
         var valueIdx = RuleHelpers.SegmentValueColumn(seg);
         var valueCol = valueIdx >= 0 ? seg.Headers[valueIdx] : "value";
@@ -203,6 +220,27 @@ public sealed class WaitEventRules : IRule
             f.Recommendations = [(onTables is null ? "Find the block class first (V$WAITSTAT): it shows where sessions waited. " : "")
                 + $"Do not start with tables or indexes: the ones in '{map.SegmentTable}' explain {(covered < 0.01 ? "less than 1%" : "only " + P(covered.Value * 100, 0))} of these waits."];
             f.Sql.RemoveAll(s => ChangeSafety.IsChange(s.Code));
+            if (!f.SourceViews.Contains("DBA_HIST_SEG_STAT")) f.SourceViews.Add("DBA_HIST_SEG_STAT");
+            return;
+        }
+        // 'Row Lock Waits' also counts the attempts of statements that do not wait (NOWAIT, SKIP LOCKED). More of them than waits of this
+        // event: then the order of the list proves nothing, and only the samples can tell where the sessions really waited.
+        if (eventName.StartsWith("enq: TX - row lock", StringComparison.OrdinalIgnoreCase) && RuleHelpers.ForegroundEvent(ctx, eventName).Val("Waits") is > 0 and var lockWaits
+            && seg.DataRows.Sum(r => NumberParser.Parse(r.StrAt(valueIdx)) ?? 0) > 1.2 * lockWaits)
+        {
+            var sampled = ctx.Report.Table("Top DB Objects")?.DataRows.Where(r => r.Str("Event").Equals(eventName, StringComparison.OrdinalIgnoreCase)).Select(r => r.Str("Object Name (Type)", "Object Name")).FirstOrDefault() ?? "";
+            // without samples, a statement that spends its time waiting and changes one of these objects names it just as well
+            var writer = sampled.Length > 0 ? default : ctx.Report.Table("SQL ordered by Elapsed Time")?.DataRows
+                .Where(r => (r.Num("%Total") ?? 0) >= f.Impact / 2 && r.Num("%CPU") is < 25)
+                .Select(r => (Id: r.Str("SQL Id"), Text: OracleOwn.TextOf(ctx, r)))
+                .Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.Text, @"^\s*(update|delete|merge|insert)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                .Select(x => (x.Id, Object: seg.DataRows.FirstOrDefault(r => System.Text.RegularExpressions.Regex.IsMatch(x.Text, @"^\s*(?:update|delete\s+from|delete|merge\s+into|insert\s+into)\s+(?:\w+\.)?" + System.Text.RegularExpressions.Regex.Escape(r.Str("Object Name")) + @"(?![\w$#])", System.Text.RegularExpressions.RegexOptions.IgnoreCase))))
+                .FirstOrDefault(x => x.Object.Table is not null) ?? default;
+            if (writer.Object.Table is not null)
+                f.Recommendations.Insert(0, $"Start with {RuleHelpers.SegmentName(writer.Object)}: statement {writer.Id}, which spends its time waiting, changes it. '{map.SegmentTable}' also counts attempts that did not wait (SKIP LOCKED, NOWAIT).");
+            else f.Recommendations.Insert(0, sampled.Length > 0
+                ? $"Start with {sampled}: the samples of the active sessions show that they waited there. '{map.SegmentTable}' also counts attempts that did not wait (SKIP LOCKED, NOWAIT), so its order is no guide here."
+                : $"The report does not prove which object the sessions waited for: '{map.SegmentTable}' lists {string.Join(", ", objects.Take(3))}, but it also counts attempts that did not wait (SKIP LOCKED, NOWAIT). Check the blocking sessions first.");
             if (!f.SourceViews.Contains("DBA_HIST_SEG_STAT")) f.SourceViews.Add("DBA_HIST_SEG_STAT");
             return;
         }
@@ -259,6 +297,13 @@ public sealed class WaitEventRules : IRule
         var sub = first.Str("Subobject Name");
         var type = first.Str("Obj. Type", "Object Type").ToUpperInvariant();
         if (owner.Length == 0 || obj.Length == 0) return;
+        if (RuleHelpers.IsCut(obj) || sub.StartsWith('…'))
+        {
+            // no statement is written for a name that the report does not show in full
+            f.Sql.RemoveAll(s => ChangeSafety.IsChange(s.Code));
+            f.Sql.Insert(0, new($"Full name of {owner}.{obj}", $"SELECT owner, object_name, subobject_name, object_type\nFROM   dba_objects\nWHERE  owner = '{SqlSafe.Literal(owner)}' AND {RuleHelpers.NameEquals("object_name", obj)};", "The text report cuts long names off."));
+            return;
+        }
         var isIndex = type.Contains("INDEX");
         var isPart = type.Contains("PARTITION") && sub.Length > 0;
         var q = $"{owner}.{obj}"; // for text; statements use the checked names below
@@ -326,8 +371,8 @@ public sealed class WaitEventRules : IRule
                 f.Sql.Insert(0, new($"Which table and columns does the hot index {q} cover?",
                     $"SELECT index_owner, index_name, table_owner, table_name, column_position, column_name\nFROM   dba_ind_columns\nWHERE  index_owner = '{SqlSafe.Literal(owner)}' AND index_name = '{SqlSafe.Literal(obj)}'\nORDER  BY column_position;"));
                 f.Sql.Insert(1, new($"Options to spread inserts on {q} (choose one after reading the columns)",
-                    $"-- Replace the &placeholders with the values returned by the query above.\n-- Option A: hash-partitioned global index (Enterprise Edition with the Partitioning option)\nCREATE INDEX &index_owner..&index_name._hp ON &table_owner..&table_name (&key_columns)\n  GLOBAL PARTITION BY HASH (&key_columns) PARTITIONS 16 ONLINE;\n-- Option B: reverse key index (range scans on the key can no longer use it)\nALTER INDEX &index_owner..&index_name REBUILD REVERSE ONLINE;\n-- If the leading column is fed by a sequence: raise its cache\n-- ALTER SEQUENCE &sequence_owner..&sequence_name CACHE 1000;",
-                    "Test first: reverse-key indexes disable index range scans, and a new hash-partitioned index replaces the old one only after you drop it (or use ALTER INDEX ... RENAME). Not for index-organized-table primary keys or Oracle E-Business Suite seeded objects."));
+                    $"-- Replace the &placeholders with the values returned by the query above.\n-- Option A: hash-partitioned global index (Enterprise Edition with the Partitioning option)\nCREATE INDEX &index_owner..&index_name._hp ON &table_owner..&table_name (&key_columns)\n  GLOBAL PARTITION BY HASH (&key_columns) PARTITIONS 16 ONLINE" + (AtLeast(ctx, 12) ? " INVISIBLE;\n-- the columns are indexed already: the new index starts invisible and then takes over\nALTER INDEX &index_owner..&index_name INVISIBLE;\nALTER INDEX &index_owner..&index_name._hp VISIBLE;\n-- when the new index has proven itself:  DROP INDEX &index_owner..&index_name;" : ";\n-- before 12c Oracle allows one index on a list of columns: drop the old index first, in a maintenance window") + $"\n-- Option B: reverse key index (range scans on the key can no longer use it)\nALTER INDEX &index_owner..&index_name REBUILD REVERSE ONLINE;\n-- If the leading column is fed by a sequence: raise its cache\n-- ALTER SEQUENCE &sequence_owner..&sequence_name CACHE 1000;",
+                    "Test first: reverse-key indexes disable index range scans, and an index that supports a primary or unique key cannot simply be dropped. Not for index-organized-table primary keys or Oracle E-Business Suite seeded objects."));
             }
             else
             {
@@ -361,7 +406,7 @@ public sealed class WaitEventRules : IRule
     {
         if (!eventName.StartsWith("buffer busy waits", StringComparison.OrdinalIgnoreCase)) return;
         var t = ctx.Report.Table("Buffer Wait Statistics");
-        if (t == null || t.Rows.Count == 0) return;
+        if (t == null || t.Rows.Count == 0 || RuleHelpers.BufferClassesCover(ctx) is < 0.1) return;
         var rows = t.DataRows
             .Select(r => (Class: r.Str("Class"), Sec: r.Num("Total Wait Time (s)", "Total Wait Time (sec)") ?? 0, Waits: r.Num("Waits") ?? 0, Avg: r.Num("Avg Time (ms)")))
             .Where(x => x.Class.Length > 0 && x.Sec > 0)
@@ -376,6 +421,11 @@ public sealed class WaitEventRules : IRule
             f.Evidence.Add(new("Block class", x.Class, $"{Dur(x.Sec)} ({P(share, 0)} of buffer busy wait time), {N(x.Waits)} waits"));
             shown.Add($"{x.Class} {P(share, 0)}");
         }
+        // the general advice of this event covers every kind of block; the report shows which kinds it was
+        if (TableBlockShare(ctx) is < 0.5)
+            f.Recommendations.RemoveAll(r => r.StartsWith("Identify the hot segments", StringComparison.Ordinal) || r.StartsWith("For indexes on sequence", StringComparison.Ordinal) || r.StartsWith("For hot tables", StringComparison.Ordinal));
+        if (rows.Where(x => x.Class.StartsWith("undo", StringComparison.OrdinalIgnoreCase)).Sum(x => x.Sec) / total < 0.1)
+            f.Recommendations.RemoveAll(r => r.StartsWith("For undo header", StringComparison.Ordinal));
         f.Technical += $" Block classes by wait time (Buffer Wait Statistics): {string.Join(", ", shown)}.";
         var seen = new HashSet<string>();
         foreach (var x in rows.Where(x => x.Sec / total * 100 >= 10).Take(3))
@@ -385,6 +435,21 @@ public sealed class WaitEventRules : IRule
             f.Recommendations.Insert(f.Recommendations.Count == 1 && f.Recommendations[0].StartsWith("Do not start", StringComparison.Ordinal) ? 0 : Math.Min(1, f.Recommendations.Count), $"{x.Class} ({P(x.Sec / total * 100, 0)} of the waiting): {adv.Meaning}. {adv.Action}");
         }
         if (!f.SourceViews.Contains("DBA_HIST_WAITSTAT")) f.SourceViews.Add("DBA_HIST_WAITSTAT");
+    }
+
+    // ---------- row cache ----------
+
+    /// <summary>The time model proves when the waits for the dictionary cache come from sequences: then the general advice makes way for the cause.</summary>
+    private static void AttachSequences(AnalysisContext ctx, Finding f, string eventName)
+    {
+        if (!eventName.StartsWith("row cache lock", StringComparison.OrdinalIgnoreCase) && !eventName.StartsWith("enq: SQ", StringComparison.OrdinalIgnoreCase)) return;
+        var load = ctx.TimeModelPct("sequence load elapsed time") ?? 0;
+        if (load < 1 || load < f.Impact / 2) return;
+        var used = LoadAndEfficiencyRules.SequencesInUse(ctx);
+        f.Evidence.Add(new("Time spent on getting new sequence numbers", P(load), "of DB time (time model): it explains these waits"));
+        f.Recommendations = [$"The cause is a sequence whose cache is too small or switched off (NOCACHE){(used.Length > 0 ? $"; the busiest statements use {used}" : "")}. Give it a large cache, for example ALTER SEQUENCE ... CACHE 1000. Numbers that were cached and not used are lost when the instance stops; that leaves gaps, which is normal for a sequence."];
+        f.Sql.Insert(0, new("Sequences with a small cache", "SELECT sequence_owner, sequence_name, cache_size, order_flag, last_number\nFROM   dba_sequences\nWHERE  cache_size < 100"
+            + (AtLeast(ctx, 12) ? " AND sequence_owner NOT IN (SELECT username FROM dba_users WHERE oracle_maintained = 'Y')" : " AND sequence_owner NOT IN ('SYS', 'SYSTEM')") + "\nORDER  BY last_number DESC;"));
     }
 
     // ---------- enqueues ----------
@@ -432,7 +497,8 @@ public sealed class WaitEventRules : IRule
         var objs = ctx.Report.Table("Top DB Objects");
         if (objs != null)
         {
-            foreach (var r in objs.DataRows.Where(r => r.Str("Event").Equals(eventName, StringComparison.OrdinalIgnoreCase)).Take(3))
+            // temporary data belongs to no object: ASH still names the last table that the session read
+            foreach (var r in objs.DataRows.Where(r => r.Str("Event").Equals(eventName, StringComparison.OrdinalIgnoreCase) && !eventName.EndsWith(" temp", StringComparison.OrdinalIgnoreCase)).Take(3))
             {
                 f.Evidence.Add(new("Object most affected (ASH)", r.Str("Object Name (Type)", "Object Name"), $"{r.Str("% Event")}% of all sampled activity"));
                 if (!f.TableRefs.Contains(objs.Id)) f.TableRefs.Add(objs.Id);
@@ -487,6 +553,9 @@ public sealed class WaitEventRules : IRule
         sev = SeverityMath.ForLoad(ctx, sev);
         var logicalReads = ctx.LoadPerSec("Logical read (blocks)", "Logical reads");
 
+        // Oracle measures CPU time and DB time separately, so the share can print above 100%
+        var share = pct > 100 ? "practically all" : P(pct);
+        var quiet = SeverityMath.LightLoad(ctx) && !cpuBound;
         var f = new Finding
         {
             Severity = sev,
@@ -494,8 +563,8 @@ public sealed class WaitEventRules : IRule
             Impact = Math.Min(pct, 100), // DB CPU can print a little above 100% of DB time; an impact is a share of DB time and never exceeds 100
             Title = cpuBound
                 ? $"CPU is the main consumer of database time ({P(pct)}) and the server's CPUs are nearly full"
-                : spareCpu ? $"Most database time ({P(pct)}) is spent working on the CPU; the server still has spare CPU"
-                           : $"Most database time ({P(pct)}) is spent working on the CPU",
+                : spareCpu ? $"Most database time ({share}) is spent working on the CPU; the server still has spare CPU"
+                           : $"Most database time ({share}) is spent working on the CPU",
             Plain = cpuBound
                 ? $"The database needs a lot of processor power: {P(pct)} of its time is computation, and the server was {P(busy, 0)} busy. When the processors are full, work waits in line for a free CPU. The statements using the most CPU are listed below."
                 : hostKnown
@@ -505,7 +574,7 @@ public sealed class WaitEventRules : IRule
                 ? "A CPU-saturated server slows everything down, including the database's own background processes (for example the log writer, which makes every commit wait)."
                 : "CPU time is normal and good when it is used efficiently. It becomes a problem only when the processors fill up, because then every user waits in line; tuning the biggest consumers now protects against that.",
             Technical = kb.Technical + $" Logical reads: {Big(logicalReads)} blocks/s. CPU demand {N(cpuAas, 1)} CPUs of {N(ctx.Cpus)}; host busy {P(busy, 1)}.",
-            Recommendations = cpuBound || !spareCpu ? [.. kb.Actions] : [.. kb.Actions.Take(3)],
+            Recommendations = quiet ? ["No action is needed: the database had little to do in this period."] : cpuBound || !spareCpu ? [.. kb.Actions] : [.. kb.Actions.Take(3)],
             Sql = [.. kb.Sql],
             Docs = [.. kb.Docs],
             SourceViews = ["DBA_HIST_SYS_TIME_MODEL", "DBA_HIST_OSSTAT", "DBA_HIST_SQLSTAT"],
@@ -513,7 +582,7 @@ public sealed class WaitEventRules : IRule
             ChartRefs = ["db-time-breakdown", "host-cpu", "top-sql-cpu"],
             Evidence =
             [
-                new("DB CPU share of DB time", P(pct)),
+                new("DB CPU share of DB time", P(pct), pct > 100 ? "Oracle measures CPU time and DB time separately, so this can exceed 100%" : null),
                 new("CPU time used", Dur(seconds)),
                 new("CPU used by the database", N(cpuAas, 1) + " CPUs"),
                 new("CPUs on the host", N(ctx.Cpus)),
@@ -537,6 +606,57 @@ public sealed class WaitEventRules : IRule
         ctx.Add(f);
     }
 
+    // ---------- waiting for a processor ----------
+
+    /// <summary>
+    /// DB time is work on the CPU plus recorded waits. What is missing from the sum is time that a session was ready to work but
+    /// had no processor: Oracle records no wait event for it, so a report can look free of waits while the sessions queue.
+    /// </summary>
+    private static void ProcessorQueue(AnalysisContext ctx, AwrTable t, double accounted, double cpu)
+    {
+        var gap = 100 - accounted;
+        if (cpu <= 0 || gap < 20 || ctx.Aas is not { } aas || gap / 100 * aas < 1) return;
+        // the samples of the active sessions, when the report has them, tell whether the missing time is processor time
+        var sampled = ctx.Report.Table("Top Events")?.DataRows.Where(r => r.Str("Event").StartsWith("CPU", StringComparison.OrdinalIgnoreCase)).Sum(r => r.Num("% Activity") ?? 0);
+        if (sampled < cpu + gap / 2) return;
+        var idle = RuleHelpers.HostIdle(ctx);
+        var full = idle is < 15;
+        var sev = SeverityMath.FromDbTimePct(gap);
+        ctx.Add(new Finding
+        {
+            Severity = SeverityMath.ForLoad(ctx, full ? sev : SeverityMath.AtMost(sev, Severity.High)),
+            Category = "CPU",
+            Impact = Math.Min(100, gap),
+            Title = $"Sessions queued for a processor during {P(gap)} of database time",
+            Plain = $"Of the time that sessions were active, {P(cpu)} was work on the processor and {P(Math.Max(0, accounted - cpu))} was waiting that Oracle recorded. The missing {P(gap)} is time in which sessions were ready to work but got no processor. The report shows no wait for it, so it is easy to overlook.",
+            WhyItMatters = "Everything that these sessions did took longer than its own work: a statement that needs one second of processor time may take two.",
+            Technical = $"DB time minus DB CPU minus foreground waits = {P(gap)} of DB time, about {N(gap / 100 * aas, 1)} sessions on average, for {N(aas, 1)} average active sessions on {N(ctx.Cpus)} CPUs."
+                        + (sampled is not null ? $" The active session samples confirm it: 'CPU + Wait for CPU' is {P(sampled)} of the activity, against {P(cpu)} of measured CPU time." : " Oracle has no wait event for the run queue of the operating system; such a gap almost always comes from it."),
+            Evidence =
+            [
+                new("DB time that is neither CPU nor a recorded wait", P(gap)),
+                new("DB CPU", P(cpu)),
+                new("Average active sessions / CPUs", $"{N(aas, 1)} / {N(ctx.Cpus)}"),
+                new("Host CPU idle", idle is null ? "not in this report" : P(idle)),
+                .. sampled is not null ? new[] { new Evidence("'CPU + Wait for CPU' in the samples", P(sampled), "of all sampled activity") } : []
+            ],
+            Recommendations = full
+                ? ["The processors of the server are full: reduce the work of the statements that use the most CPU ('SQL ordered by CPU Time') before adding hardware.", "Limit how many sessions work at the same time (connection pool, batch jobs): more sessions than processors only lengthen the queue."]
+                :
+                [
+                    (idle is null ? "" : $"The server as a whole was not full ({P(100 - idle.Value, 0)} busy), so the database was not allowed to use all of it, or the work came in bursts. ")
+                        + "Check the limits first: the CPU limit of the virtual machine, partition or container, CPU_COUNT and the active Resource Manager plan.",
+                    "Reduce the work of the statements and programs that use the most CPU ('SQL ordered by CPU Time').",
+                    "Limit how many sessions work at the same time (connection pool, batch jobs): more sessions than processors only lengthen the queue."
+                ],
+            Sql = [new("How many processors may the database use?", "SELECT name, value FROM v$parameter WHERE name IN ('cpu_count', 'resource_manager_plan', 'parallel_threads_per_cpu');\nSELECT stat_name, value FROM v$osstat WHERE stat_name IN ('NUM_CPUS', 'NUM_CPU_CORES', 'LOAD');")],
+            Docs = [D.Measuring, D.OsResources, D.Parameter("CPU_COUNT")],
+            SourceViews = ["DBA_HIST_SYS_TIME_MODEL", "DBA_HIST_SYSTEM_EVENT"],
+            TableRefs = [t.Id],
+            ChartRefs = ["db-time-breakdown"]
+        });
+    }
+
     // ---------- wait classes ----------
 
     private static void EvaluateWaitClasses(AnalysisContext ctx)
@@ -551,7 +671,7 @@ public sealed class WaitEventRules : IRule
             .ToList();
         if (classes.Count == 0) return;
 
-        var top3 = classes.Take(3).Select(c => $"{Friendly(c.Name)} ({P(c.Pct)})");
+        var top3 = classes.Take(3).Select(c => $"{Friendly(c.Name)} ({(c.Pct > 100 ? "practically all of it" : P(c.Pct))})");
         ctx.Add(new Finding
         {
             Severity = Severity.Info,
@@ -567,6 +687,8 @@ public sealed class WaitEventRules : IRule
             TableRefs = [t.Id],
             ChartRefs = ["db-time-breakdown"]
         });
+
+        ProcessorQueue(ctx, t, classes.Sum(c => c.Pct), classes.Where(c => c.Name.Equals("DB CPU", StringComparison.OrdinalIgnoreCase)).Sum(c => c.Pct));
 
         // Classes with a big share but no event-level finding (e.g. many small events in one class).
         foreach (var c in classes.Where(c =>
@@ -607,15 +729,23 @@ public sealed class WaitEventRules : IRule
         if (lgwr is { } r && avg is > 10 && (r.Num("Waits") ?? 0) > 1000)
         {
             var kb = WaitEventKnowledge.Find("log file parallel write")!;
+            var contended = RuleHelpers.ProcessorsContended(ctx);
+            var commits = RuleHelpers.WaitClassPct(ctx, "Commit") ?? RuleHelpers.ForegroundEventPct(ctx, "log file sync") ?? 0;
+            var harmless = commits < 1; // the sessions hardly waited for their commits
+            var sev = harmless ? Severity.Low : contended ? Severity.Medium : avg > 20 ? Severity.High : Severity.Medium;
             ctx.Add(new Finding
             {
-                Severity = SeverityMath.ForLoad(ctx, avg > 20 ? Severity.High : Severity.Medium),
+                Severity = SeverityMath.ForLoad(ctx, sev),
                 Category = "I/O",
-                Title = $"Redo log writes are slow ({Ms(avg)} on average)",
-                Plain = kb.Plain + $" Each write took {Ms(avg)} on average, where under 5 ms is expected on modern storage.",
+                Title = contended ? $"Redo log writes took {Ms(avg)} on average while the processors were contended" : $"Redo log writes are slow ({Ms(avg)} on average)",
+                Plain = kb.Plain + $" Each write took {Ms(avg)} on average, where under 5 ms is expected on modern storage."
+                        + (contended ? " In this period many sessions competed for the processors. The log writer needs one too, and the time it waits for it counts as write time, so these figures do not prove that the storage is slow." : "")
+                        + (harmless ? $" User sessions hardly waited for their commits ({P(commits)} of database time)." : ""),
                 WhyItMatters = kb.Why + " Every commit waits for this write, so slow redo writes slow down every application that saves data.",
                 Technical = kb.Technical,
-                Recommendations = [.. kb.Actions],
+                Recommendations = contended
+                    ? ["Solve the shortage of processors first (see the findings on active sessions and CPU), then look at this figure again.", "Compare it with a quieter period: if redo writes are fast there, the storage is not the problem."]
+                    : [.. kb.Actions],
                 Sql = [.. kb.Sql.Select(s => s with { Code = s.Code.Replace("&event", "log file parallel write") })],
                 Docs = [.. kb.Docs],
                 Evidence = [new("log file parallel write avg", Ms(avg)), new("Waits", r.Str("Waits"))],
@@ -634,7 +764,7 @@ public sealed class WaitEventRules : IRule
     private static string Friendly(string waitClass) => waitClass.ToLowerInvariant() switch
     {
         "db cpu" => "working on the CPU",
-        "user i/o" => "reading data from disk",
+        "user i/o" => "disk reads and writes of user sessions",
         "system i/o" => "background disk writes",
         "concurrency" => "contention between sessions",
         "application" => "application locks (row locks and user-defined locks)",

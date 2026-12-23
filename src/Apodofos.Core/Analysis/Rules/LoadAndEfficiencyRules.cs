@@ -94,13 +94,13 @@ public sealed class LoadAndEfficiencyRules : IRule
         };
 
         var plain = $"Added up across all sessions, the database worked or waited for {Dur(ctx.DbTimeSec)} during {Dur(ctx.ElapsedSec)} of wall-clock time. "
-                    + $"That equals about {N(aas, 1)} sessions being active at every moment (Oracle calls this 'Average Active Sessions'). "
+                    + $"That equals {(aas < 0.05 ? "less than 0.1" : "about " + N(aas, 1))} sessions being active at every moment (Oracle calls this 'Average Active Sessions'). "
                     + (cpus is > 0 ? $"The server has {N(cpus)} CPUs" + (smt ? $" (hyper-threads of {N(cores)} physical cores)" : "") + $"; the database used about {N(cpuAas, 1)} of them on average" + (busy is not null ? $" and the whole server was {P(busy, 0)} busy." : ".") : "");
         if (peak >= 75 && sev != Severity.Ok)
             plain += $" The busiest slice ({peakText}) was {P(peak, 0)} busy{(peakLoad is { } load ? $" (load average {N(load, 1)})" : "")}, so users may have noticed slowness in that slice even though the average looks fine.";
         if (aasRatio >= 1 && !avgSaturated)
             plain += cpuRatio >= 0.6
-                ? $" About {N(aasRatio, 1)} times more sessions were active than there are CPUs. Many were waiting (disk, locks) rather than computing, but the database alone kept about {N(cpuAas, 1)} CPUs busy, so work also queues for processor time. Parallel-query processes count as active sessions too."
+                ? $" About {N(aasRatio, 1)} times more sessions were active than there are CPUs. {(cpuAas < aas / 2 && RecordedWaits(ctx) >= 20 ? "Many were waiting (disk, locks) rather than computing, but the" : "The")} database alone kept about {N(cpuAas, 1)} CPUs busy, so work also queues for processor time. Parallel-query processes count as active sessions too."
                 : $" More sessions were active than there are CPUs, but most of them were waiting (for locks, memory contention, etc.) rather than computing, so adding CPUs would not fix it.";
 
         var loadFinding = new Finding
@@ -220,9 +220,14 @@ public sealed class LoadAndEfficiencyRules : IRule
         // Oracle's guidance: hard parses should be rare in OLTP. A single-digit rate is normal, tens per second start to cost real time.
         var hardParseShare = ctx.TimeModelPct("hard parse elapsed time") ?? 0;
         var hardHigh = hard >= 10 || (softParse < 90 && hard >= 2);
+        // When the report measures the time and it is next to nothing, the rate is no problem of the application: the statements
+        // that Oracle compiles for its own jobs are counted in the rate as well, their time is not part of DB time.
+        if (ctx.TimeModelPct("hard parse elapsed time") is < 1 && hard is not >= 100) hardHigh = false;
         if (hardHigh)
         {
-            var sev = hard >= 100 || hardParseShare >= 10 ? Severity.High : hard >= 30 || hardParseShare >= 3 ? Severity.Medium : Severity.Low;
+            // the measured time decides; the rate only when the report does not measure it
+            var sev = ctx.TimeModelPct("hard parse elapsed time") is null ? hard >= 100 ? Severity.High : hard >= 30 ? Severity.Medium : Severity.Low
+                : hardParseShare >= 10 ? Severity.High : hardParseShare >= 3 || hard >= 100 ? Severity.Medium : Severity.Low;
             sev = SeverityMath.ForLoad(ctx, sev);
             var sp = ctx.Report.Table("Shared Pool Statistics");
             ctx.Add(new Finding
@@ -272,7 +277,11 @@ public sealed class LoadAndEfficiencyRules : IRule
         var appParses = parses - ownParses;
         var appExecs = execs - OracleOwn.PerSecond(ctx, "SQL ordered by Executions", "Executions");
         var ownDominates = ownParses > 0 && (appParses is not > 100 || appExecs is > 0 && (1 - appParses / appExecs) * 100 >= 50);
-        if (execToParse is < 50 && parses > 100 && !ownDominates)
+        // a statement whose text is new each time cannot be kept open: then the hard parses are the finding, not the parse calls
+        // without the list of parsed statements nothing says whether the application or Oracle itself parses them
+        var sourceKnown = ctx.Report.Kind != ReportKind.Statspack || ctx.Report.Table("SQL ordered by Parse Calls") is { Rows.Count: > 0 };
+        var mostlyNew = hard is > 0 && parses is > 0 && hard / parses >= 0.5;
+        if (execToParse is < 50 && parses > 100 && !ownDominates && !mostlyNew && sourceKnown)
         {
             var scc = RuleHelpers.Param(ctx, "session_cached_cursors");
             ctx.Add(new Finding
@@ -312,6 +321,7 @@ public sealed class LoadAndEfficiencyRules : IRule
         {
             Severity = SeverityMath.ForLoad(ctx, sev),
             Category = "Connections",
+            Impact = Math.Min(100, connMgmt ?? 0),
             Title = $"Applications connect and disconnect too often ({N(logons, 1)} logons per second)",
             Plain = "Applications open a brand-new database connection very frequently instead of reusing connections from a pool. Opening a connection is like checking in at a hotel each time you need a glass of water.",
             WhyItMatters = "Each new connection costs CPU and memory on the server and adds delay for the user. Connection storms can also overload the listener (the database's front door).",
@@ -354,6 +364,24 @@ public sealed class LoadAndEfficiencyRules : IRule
         });
     }
 
+    /// <summary>Share of DB time that foreground sessions spent on recorded waits.</summary>
+    private static double RecordedWaits(AnalysisContext ctx) => ctx.Report.Table("Foreground Wait Class", "Wait Classes by Total Wait Time")?.DataRows
+        .Where(r => !r.Str("Wait Class").Equals("DB CPU", StringComparison.OrdinalIgnoreCase)).Sum(r => r.Num("% DB time", "%DB time") ?? 0) ?? 100;
+
+    /// <summary>The sequences named in the statements that ran most often, busiest first.</summary>
+    internal static string SequencesInUse(AnalysisContext ctx) => string.Join(", ",
+        (ctx.Report.Table("SQL ordered by Executions")?.DataRows.OrderByDescending(r => r.Num("Executions") ?? 0) ?? Enumerable.Empty<AwrRow>())
+            .SelectMany(r => System.Text.RegularExpressions.Regex.Matches(OracleOwn.TextOf(ctx, r), @"([\w$#]+(?:\.[\w$#]+)?)\.NEXTVAL\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase).Select(m => m.Groups[1].Value.ToUpperInvariant()))
+            .Distinct().Take(3));
+
+    /// <summary>
+    /// True when the SQL statements of the report and the PL/SQL time add up to clearly more than DB time: then PL/SQL runs inside the
+    /// statements, as a function that is called for the rows they read.
+    /// </summary>
+    private static bool RunsInsideSql(AnalysisContext ctx, double plsqlShare) =>
+        ctx.Report.Table("SQL ordered by Elapsed Time")?.DataRows
+            .Where(r => !RuleHelpers.IsPlsqlText(OracleOwn.TextOf(ctx, r))).Sum(r => r.Num("%Total") ?? 0) > 100 - plsqlShare + 10;
+
     private static readonly (string Key, string Label)[] Ratios =
     [
         ("Buffer Nowait %", "Buffer Nowait %"), ("Redo NoWait %", "Redo NoWait %"), ("In-memory Sort %", "In-memory Sort %"),
@@ -380,7 +408,7 @@ public sealed class LoadAndEfficiencyRules : IRule
         Check("In-memory Sort %", 95, "sorts spilled to disk (PGA too small or large sorts)");
         Check("Latch Hit %", 99, "contention on internal memory latches");
         // Only meaningful when parsing is a visible part of the workload.
-        Check("Parse CPU to Parse Elapsd %", 70, "parsing waited (latch/mutex contention) instead of working", parseShare >= 2);
+        Check("Parse CPU to Parse Elapsd %", 70, "parsing waited (latch/mutex contention) instead of working", parseShare >= 2 && ctx.TimeModelSec("parse time elapsed") is null or >= 10);
         Check("% Non-Parse CPU", 90, "a large part of CPU went to parsing instead of executing");
         // The buffer cache hit ratio alone is not a tuning goal (Performance Tuning Guide): only flag very low values.
         Check("Buffer Hit %", 80, "many reads went to disk; only meaningful together with high physical read waits");
@@ -416,9 +444,11 @@ public sealed class LoadAndEfficiencyRules : IRule
         {
             var pct = ctx.TimeModelPct(stat);
             if (pct is null || pct < threshold) return;
+            if (ctx.TimeModelSec(stat) is < 10 && SeverityMath.LightLoad(ctx)) return; // a large part of next to nothing
             ctx.Add(new Finding
             {
-                Severity = SeverityMath.ForLoad(ctx, sev),
+                // the measured share decides when it is worse than the usual weight of this activity
+                Severity = SeverityMath.ForLoad(ctx, (Severity)Math.Min((int)sev, (int)SeverityMath.FromDbTimePct(pct.Value))),
                 Category = "Time model",
                 Impact = pct.Value,
                 Title = $"{title} ({P(pct)} of DB time)",
@@ -445,7 +475,9 @@ public sealed class LoadAndEfficiencyRules : IRule
             Flag("parse time elapsed", 10, Severity.Medium, "Parsing (looking up and compiling SQL) takes a large share of time",
                 "A large part of database time goes to the preparation of SQL statements (parsing) rather than to running them.",
                 "Parse time is pure overhead: it delays every statement before any data is touched.",
-                ["Keep statements open and re-execute them (statement caching in the application driver).", "Use bind variables, and check SESSION_CACHED_CURSORS."], [D.SqlProcessing, D.SharedPool]);
+                (ctx.TimeModelPct("hard parse elapsed time") ?? 0) >= (ctx.TimeModelPct("parse time elapsed") ?? 0) / 2
+                    ? ["Most of this time is hard parsing: use bind variables, so that a statement with other values is not compiled again.", "Statement caching in the application driver helps only after that."]
+                    : ["Keep statements open and re-execute them (statement caching in the application driver).", "Raise SESSION_CACHED_CURSORS only when sessions fill their cursor cache."], [D.SqlProcessing, D.SharedPool]);
         }
         Flag("failed parse elapsed time", 1, Severity.Medium, "SQL statements fail to compile",
             "Applications are sending SQL that the database rejects (syntax errors, missing objects or privileges).",
@@ -462,7 +494,7 @@ public sealed class LoadAndEfficiencyRules : IRule
         Flag("sequence load elapsed time", 2, Severity.Low, "Refilling sequence caches takes measurable time",
             "Sessions frequently wait for new batches of sequence numbers (ID generators).",
             "Small sequence caches throttle inserts that need new IDs.",
-            ["Increase CACHE on the busiest sequences (for example 1000)."], [D.WaitEvents]);
+            [SequencesInUse(ctx) is { Length: > 0 } used ? $"Increase CACHE on the sequences that the busiest statements use (for example 1000): {used}." : "Increase CACHE on the busiest sequences (for example 1000)."], [D.WaitEvents]);
         Flag("PL/SQL compilation elapsed time", 2, Severity.Low, "PL/SQL code is recompiled during the workload",
             "Stored programs are being compiled while users are working, typically after invalidations.",
             "Recompilation blocks users of the affected code.",
@@ -471,16 +503,18 @@ public sealed class LoadAndEfficiencyRules : IRule
         var plsql = ctx.TimeModelPct("PL/SQL execution elapsed time");
         if (plsql is >= 30)
         {
+            var inside = RunsInsideSql(ctx, plsql.Value);
             var proc = ctx.Report.Table("Top PL/SQL Procedures");
             ctx.Add(new Finding
             {
                 Severity = Severity.Info,
                 Category = "Time model",
                 Title = $"PL/SQL code execution accounts for {P(plsql)} of DB time",
-                Plain = "A large part of the database's time is spent running stored program code (PL/SQL), not just SQL queries.",
+                Plain = "A large part of the database's time is spent running program code (PL/SQL), not just SQL queries."
+                        + (inside ? " Part of this code runs inside SQL statements: the time of the top statements and the PL/SQL time overlap. A PL/SQL function used in a statement is called again for every row that the statement looks at." : ""),
                 WhyItMatters = "Tuning should look inside these programs, at both their own logic and the SQL they run.",
                 Technical = "PL/SQL execution elapsed time excludes the SQL executed by the PL/SQL. Use DBMS_HPROF (hierarchical profiler) to find hot spots. Row-by-row processing should be converted to bulk (FORALL/BULK COLLECT) or set-based SQL.",
-                Recommendations = ["Profile the top PL/SQL procedures with DBMS_HPROF.", "Replace row-by-row loops with set-based SQL or BULK COLLECT / FORALL."],
+                Recommendations = [.. inside ? new[] { "Look for PL/SQL functions in the WHERE clause and the select list of the top statements. Replace them by SQL expressions, or compute the value once before the statement runs and pass it in a bind variable." } : [], "Profile the top PL/SQL procedures with DBMS_HPROF.", "Replace row-by-row loops with set-based SQL or BULK COLLECT / FORALL."],
                 Evidence = proc?.DataRows.GroupBy(r => r.Str("PL/SQL Entry Subprogram")).Where(g => g.Key.Length > 0).Take(5).Select(g => new Evidence("Top PL/SQL", g.Key, $"{N(g.Sum(r => r.Num("% Activity") ?? 0), 1)}% of activity")).ToList() ?? [],
                 Docs = [D.DesignForPerformance],
                 SourceViews = ["DBA_HIST_SYS_TIME_MODEL", "DBA_HIST_ACTIVE_SESS_HISTORY"],

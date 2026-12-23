@@ -25,6 +25,7 @@ internal static partial class AshInfoExtractor
     {
         var info = report.Info;
         report.Kind = ReportKind.Ash;
+        AwrInfoExtractor.TidySessionIds(report);
 
         foreach (var t in report.Tables.Take(8))
         {

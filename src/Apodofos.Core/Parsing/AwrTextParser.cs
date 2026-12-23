@@ -4,6 +4,7 @@
 using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
+using Apodofos.Core.Knowledge;
 using Apodofos.Core.Model;
 
 namespace Apodofos.Core.Parsing;
@@ -32,11 +33,21 @@ public static partial class AwrTextParser
     [GeneratedRegex(@"^[0-9a-z]{13}$")]
     private static partial Regex SqlIdRegex();
 
-    [GeneratedRegex(@"\s+(?:DB/Inst:|DB Id/Inst:|Snaps?:).*$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:\s*DB/Inst:|\s+(?:DB Id/Inst:|Snaps?:)).*$", RegexOptions.IgnoreCase)]
     private static partial Regex TitleSuffix();
 
     [GeneratedRegex(@"\s{2,}")]
     private static partial Regex Spaces();
+
+    /// <summary>"   PDB: SALESPDB": the container an entry belongs to, printed on a line of its own in a multitenant database.</summary>
+    [GeneratedRegex(@"^\s{2,4}PDB:\s+(\S+)$")]
+    private static partial Regex ContainerLine();
+
+    [GeneratedRegex(@"^\s+ADDM Report for Task\b")]
+    private static partial Regex AddmReport();
+
+    [GeneratedRegex(@"^\s{16,}(-{20,})$")]
+    private static partial Regex SpanRuler();
 
     /// <summary>A column of a fixed-width text table.</summary>
     internal readonly record struct Column(int Start, int End);
@@ -60,6 +71,23 @@ public static partial class AwrTextParser
         ["av writes/s"] = "Writes avg/s",
         ["curs/sess"] = "Cursors/Session",
         ["total time sec"] = "Total Wait Time (sec)",
+        ["db role"] = "Role",
+        ["pdbs"] = "Pluggable Databases Open",
+        [AwrTable.Normalize("UnOptimized Reqs per Exe")] = "UnOptimized Reqs per Exec",
+        // headings that the 80-column page shortens or splits
+        [AwrTable.Normalize("Load Begin")] = "Load Average Begin",
+        [AwrTable.Normalize("Average End")] = "Load Average End",
+        [AwrTable.Normalize("Estd P Cache Hit %")] = "Estd PGA Cache Hit %",
+        [AwrTable.Normalize("Estd PGA Overallo Count")] = "Estd PGA Overalloc Count",
+        [AwrTable.Normalize("Avg act")] = "Avg active sessions of the task",
+        [AwrTable.Normalize("Percen")] = "Percent active sessions of finding",
+        [AwrTable.Normalize("Waits 1ms to 32m")] = "Waits 1ms to 32ms",
+        [AwrTable.Normalize("Proce")] = "Process Type",
+        [AwrTable.Normalize("Proces")] = "Process Type",
+        [AwrTable.Normalize("Wait Time (sec")] = "Wait Time (sec)",
+        [AwrTable.Normalize("Read+Write/Second")] = "Read+Write Per Second",
+        [AwrTable.Normalize("Read/Second")] = "Read per Second",
+        [AwrTable.Normalize("Write/Second")] = "Write Per Second",
     };
 
     public static AwrReport Parse(string text, string sourcePath = "")
@@ -79,7 +107,10 @@ public static partial class AwrTextParser
         {
             lines = (text ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Split('\n')
                 .Select(l => l.Replace('\t', ' ').TrimEnd()).ToArray();
-            BuildTables(lines, report, tableStarts);
+            var (logical, source) = Reflow(lines);
+            var starts = new Dictionary<int, int>();
+            BuildTables(logical, report, starts);
+            foreach (var (line, table) in starts) tableStarts.TryAdd(source[line], table);
         }
         catch (Exception ex)
         {
@@ -94,6 +125,79 @@ public static partial class AwrTextParser
     }
 
     // ------------------------------------------------------------------------------------------------ table discovery
+
+    /// <summary>
+    /// Takes the page layout out of the report. SQL*Plus prints title, notes and headings again on every page of a long
+    /// section: the repeats are dropped so the section reads as one table. The dash line that groups several columns under one
+    /// heading ("% of Total Waits") is dropped as well (the columns are renamed in <see cref="NameHistogramColumns"/>), and so is a
+    /// comment line made of dashes inside a SQL statement, which would be taken for the underline of a heading.
+    /// Returns the remaining lines and, for each, its line number in the report.
+    /// </summary>
+    private static (string[] Lines, int[] Source) Reflow(string[] lines)
+    {
+        var kept = new List<string>(lines.Length);
+        var source = new List<int>(lines.Length);
+        var title = -1;
+        var inSql = false;
+        var rulerSeen = false;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var l = lines[i];
+            if (l.Contains("DB/Inst:", StringComparison.Ordinal))
+            {
+                if (title >= 0 && l == lines[title] && RepeatedHeadingEnd(lines, title, i) is var end and > 0)
+                {
+                    while (kept.Count > 0 && kept[^1].Length == 0) { kept.RemoveAt(kept.Count - 1); source.RemoveAt(source.Count - 1); }
+                    i = end;
+                    continue;
+                }
+                title = i;
+                rulerSeen = false;
+                inSql = l.StartsWith("SQL ordered by", StringComparison.OrdinalIgnoreCase);
+            }
+            else if (SpanRuler().IsMatch(l) && i > 0 && kept.Count > 0 && lines[i - 1].Trim() == "% of Total Waits")
+            {
+                kept.RemoveAt(kept.Count - 1);
+                source.RemoveAt(source.Count - 1);
+                continue;
+            }
+            else if (StackedSectionReader.IsClosing(l)) title = -1;
+            else if (AddmReport().IsMatch(l)) break; // the ADDM report appended to the AWR report is prose, not tables
+            else if (IsDashRuler(l))
+            {
+                if (inSql && rulerSeen && title >= 0) continue;
+                rulerSeen = true;
+            }
+            kept.Add(l);
+            source.Add(i);
+        }
+        return ([.. kept], [.. source]);
+    }
+
+    /// <summary>Last line of the headings that a new page repeats, or -1 when the lines at <paramref name="at"/> are not a repeat.</summary>
+    private static int RepeatedHeadingEnd(string[] lines, int title, int at)
+    {
+        var end = -1;
+        for (var k = 0; at + k < lines.Length && title + k < at && lines[title + k] == lines[at + k]; k++)
+            if (IsDashRuler(lines[at + k])) end = at + k;
+        return end;
+    }
+
+    /// <summary>Gives the histogram columns the names of the HTML report: "&lt;128u" becomes "% of Total Waits &lt;128us".</summary>
+    private static void NameHistogramColumns(string title, List<string> headers)
+    {
+        if (!title.StartsWith("Wait Event Histogram", StringComparison.OrdinalIgnoreCase)) return;
+        for (var c = 0; c < headers.Count; c++)
+        {
+            var h = headers[c];
+            if (h.Length < 2 || h[0] is not ('<' or '>')) continue;
+            if (h[^1] is 'u' or 'm') h += "s";
+            else if (h == "<512") h += "us"; // first column of the histogram in milliseconds
+            else if (char.IsDigit(h[^1]) && c > 0)
+                h += headers[c - 1][(headers[c - 1].LastIndexOfAny(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']) + 1)..];
+            headers[c] = "% of Total Waits " + h;
+        }
+    }
 
     /// <summary>Parser position: which section and table the current line belongs to.</summary>
     private sealed class State(string[] lines)
@@ -131,6 +235,7 @@ public static partial class AwrTextParser
         }
 
         var drafts = new List<Draft>();
+        ReadActivitySections(st, drafts);
         ReadKeyValueBlocks(st, drafts);
         for (var r = 0; r < st.N; r++)
         {
@@ -164,8 +269,82 @@ public static partial class AwrTextParser
             if (t.HasColumn("DB Name") && (t.HasColumn("Release") || t.HasColumn("DB Id"))) t.Title = "Database Instance Information";
             else if (t.HasColumn("Host Name")) t.Title = "Host Information";
             else if (t.HasColumn("Snap Id") && t.HasColumn("Snap Time")) t.Title = "Snapshot Information";
+            else if (t.HasColumn("Inst Num") && t.HasColumn("Startup Time")) t.Title = "WORKLOAD REPOSITORY report for (2)"; // the title the HTML report gives it
+            else if (t.HasColumn("Container DB Id")) t.Title = "WORKLOAD REPOSITORY report for (3)";
         }
         MergeInstanceTable(report);
+        PivotInstanceCpu(report);
+        CompleteEventNames(report);
+    }
+
+    private static readonly string[] WaitClassNames =
+        ["Administrative", "Application", "Cluster", "Commit", "Concurrency", "Configuration", "Network", "Other", "Queueing", "Scheduler", "System I/O", "User I/O"];
+
+    /// <summary>The statistics that the analysis reads and whose names are longer than their column in a text report.</summary>
+    private static readonly string[] LongStatistics =
+    [
+        "data blocks consistent reads - undo records applied", "cleanouts and rollbacks - consistent read gets", "cell physical IO bytes eligible for predicate offload",
+        "cell physical IO bytes saved by storage index", "cell physical IO interconnect bytes returned by smart scan"
+    ];
+
+    /// <summary>The full name of a statistic that the page cut off, when one name fits.</summary>
+    internal static string FullStatistic(string name)
+    {
+        var n = name.Trim();
+        if (n.Length < 30) return name;
+        var fits = LongStatistics.Where(s => s.StartsWith(n, StringComparison.OrdinalIgnoreCase)).Take(2).ToList();
+        return fits.Count == 1 ? fits[0] : name;
+    }
+
+    /// <summary>The page cuts names off ("enq: TX - row lock content", "Concurre"): the full names let the sections be compared.</summary>
+    internal static void CompleteEventNames(AwrReport report)
+    {
+        foreach (var t in report.Tables)
+            for (var c = 0; c < t.Headers.Count; c++)
+            {
+                var heading = t.Headers[c];
+                if (heading is "Event" or "Top Event" or "Event Caused")
+                    foreach (var r in t.Rows.Where(r => c < r.Length)) r[c] = WaitClasses.FullName(r[c]);
+                else if (heading == "Statistic")
+                    foreach (var r in t.Rows.Where(r => c < r.Length)) r[c] = FullStatistic(r[c]);
+                else if (heading == "Function Name")
+                    foreach (var r in t.Rows.Where(r => c < r.Length && r[c] == "Buffer Cache Re")) r[c] = "Buffer Cache Reads";
+                else if (heading == "Wait Class")
+                    foreach (var r in t.Rows.Where(r => c < r.Length && r[c].Length >= 6))
+                        r[c] = WaitClassNames.FirstOrDefault(n => n.StartsWith(r[c], StringComparison.OrdinalIgnoreCase)) ?? r[c];
+            }
+    }
+
+    /// <summary>"% of busy  CPU for Instance:  93.8" lines become the one-row table of the HTML report.</summary>
+    private static void PivotInstanceCpu(AwrReport report)
+    {
+        var t = report.Tables.FirstOrDefault(x => x.Title == "Instance CPU");
+        if (t == null || t.Headers.Count > 0 || t.Rows.Count == 0) return;
+        t.Headers.AddRange(t.Rows.Select(r =>
+            r[0].Contains("total CPU", StringComparison.OrdinalIgnoreCase) ? "%Total CPU"
+            : r[0].Contains("busy", StringComparison.OrdinalIgnoreCase) ? "%Busy CPU"
+            : r[0].Contains("waiting for CPU", StringComparison.OrdinalIgnoreCase) ? "%DB time waiting for CPU (Resource Manager)"
+            : r[0].TrimEnd(':')));
+        var values = t.Rows.Select(r => r.Length > 1 ? r[1] : "").ToArray();
+        t.Rows.Clear();
+        t.Rows.Add(values);
+    }
+
+    /// <summary>The activity sections (Top SQL with Top Events, Top Sessions ...) print several lines per entry and have their own reader.</summary>
+    private static void ReadActivitySections(State st, List<Draft> drafts)
+    {
+        var lines = st.Lines;
+        for (var i = 0; i < st.N; i++)
+        {
+            if (!lines[i].Contains("DB/Inst:", StringComparison.Ordinal)) continue;
+            var title = CleanTitle(lines[i]);
+            if (!StackedSectionReader.Titles.Contains(title)) continue;
+            var to = i + 1;
+            while (to < st.N && !lines[to].Contains("DB/Inst:", StringComparison.Ordinal) && !StackedSectionReader.IsClosing(lines[to])) to++;
+            if (StackedSectionReader.Read(lines, i + 1, to) is not { Rows.Count: > 0 } section) continue;
+            for (var k = i; k < to; k++) { st.Used[k] = true; st.Consumed[k] = true; st.StackedB.Remove(k); }
+            drafts.Add(new Draft { FirstLine = i, Title = title, Headers = section.Headers, Rows = section.Rows });
+        }
     }
 
     /// <summary>Lines that always start a new block: titles (above "~~~~" or "-&gt;" notes, or carrying "DB/Inst:"), tilde lines.</summary>
@@ -196,7 +375,9 @@ public static partial class AwrTextParser
         if (!IsDashRuler(lines[i])) return false;
         // A real ruler sits directly under its headings and directly above its rows; the dash line that closes a
         // section has a blank line below it.
-        return i > 0 && lines[i - 1].Length > 0 && i + 1 < lines.Length && lines[i + 1].Length > 0;
+        // The line above a total ("sum") is not one either.
+        return i > 0 && lines[i - 1].Length > 0 && i + 1 < lines.Length && lines[i + 1].Length > 0
+               && !lines[i + 1].StartsWith("sum ", StringComparison.OrdinalIgnoreCase);
     }
 
     private static int FindStackedB(State st, int a)
@@ -212,11 +393,15 @@ public static partial class AwrTextParser
         return -1;
     }
 
-    /// <summary>Heading lines above a ruler (max 3): stops at blanks, notes, tilde underlines and other rulers.</summary>
+    /// <summary>
+    /// Heading lines above a ruler: stops at blanks, notes, tilde underlines and other rulers. A ruler that starts with tildes
+    /// underlines its title too ("Load Profile   Per Second ..."): only the line above it is heading, whatever is printed before.
+    /// </summary>
     private static List<int> FindHeadingLines(State st, int r)
     {
         var list = new List<int>();
-        for (var k = r - 1; k >= 0 && list.Count < 3; k--)
+        var max = st.Lines[r].TrimStart().StartsWith('~') ? 1 : 6;
+        for (var k = r - 1; k >= 0 && list.Count < max; k--)
         {
             var l = st.Lines[k];
             if (l.Length == 0 || l.TrimStart().StartsWith("->", StringComparison.Ordinal) || IsTildeLine(l) || IsDashRuler(l)) break;
@@ -303,7 +488,6 @@ public static partial class AwrTextParser
         if (titleLine >= 0 && titleLine < firstLine) firstLine = titleLine;
 
         var headers = BuildHeaders(headTokens, cols);
-        var cellsOf = (Func<string, List<string>>)(l => SliceRow(l, cols));
         List<Column>? colsB = null;
 
         if (stackedB > 0)
@@ -314,8 +498,14 @@ public static partial class AwrTextParser
             headers.AddRange(BuildHeaders(between, colsB));
         }
 
-        var rows = stackedB > 0 ? ReadStackedRows(st, stackedB + 1, cols, colsB!) : ReadRows(st, r + 1, cols, headers, out headers);
-        _ = cellsOf;
+        // IOStat by Function/Filetype: the name is printed on a line of its own above the figures.
+        var named = stackedB < 0 && title.StartsWith("IOStat by Function/File", StringComparison.OrdinalIgnoreCase);
+        if (named) headers.Insert(0, "Function/File Name");
+        var rows = named ? ReadPairedRows(st, r + 1, [new Column(0, 79)], cols, headers)
+            : stackedB <= 0 ? ReadRows(st, r + 1, cols, headers, out headers)
+            : headers[cols.Count].Equals("Object Name", StringComparison.OrdinalIgnoreCase) ? ReadPairedRows(st, stackedB + 1, cols, colsB!, headers)
+            : ReadStackedRows(st, stackedB + 1, cols, colsB!);
+        NameHistogramColumns(title, headers);
 
         if (rows.Count == 0 && headers.All(h => h.Length == 0)) return null;
         for (var i = r; i < st.N && i <= r; i++) st.Consumed[i] = true;
@@ -341,14 +531,26 @@ public static partial class AwrTextParser
         var sqlMode = sqlCol >= 0;
         var blankRun = 0;
         var misfits = 0;
+        var containers = new List<string>();
+        var containerAhead = "";      // Process Memory Summary prints the container above the row it belongs to
+        var containerFirst = false;
+        var fragment = 0;             // length of the last line of SQL text
 
         for (var i = start; i < st.N; i++)
         {
             var line = lines[i];
-            if (line.Length == 0) { if (++blankRun >= 2) break; continue; }
+            if (line.Length == 0) { if (++blankRun >= 2 && !sqlMode) break; continue; }
             if (st.Boundary[i] || IsDashRuler(line) || IsTildeLine(line)) break;
             var trimmed = line.TrimStart();
             if (trimmed.StartsWith("->", StringComparison.Ordinal)) continue;
+            if (ContainerLine().Match(line) is { Success: true } named)
+            {
+                st.Consumed[i] = true;
+                if (rows.Count == 0) containerFirst = true;
+                if (containerFirst) containerAhead = named.Groups[1].Value;
+                else containers[^1] = named.Groups[1].Value;
+                continue;
+            }
 
             List<string>? cells = null;
             if (FitsGrid(line, cols))
@@ -362,12 +564,15 @@ public static partial class AwrTextParser
                 rows.Add([.. cells]);
                 extraMod.Add("");
                 extraText.Add("");
+                containers.Add(containerAhead);
+                containerAhead = "";
+                fragment = 0;
                 st.Consumed[i] = true;
                 blankRun = 0; misfits = 0;
                 continue;
             }
             if (rows.Count == 0) { if (++misfits > 15) break; continue; }
-            if (blankRun > 0) break; // free text after a blank line: the table is over
+            if (blankRun > 0 && !(sqlMode && extraText[^1].Length > 0)) break; // free text after a blank line: the table is over
             if (sqlMode)
             {
                 // "Module: ..." and (truncated) SQL text lines that follow a "SQL ordered by" row.
@@ -375,8 +580,12 @@ public static partial class AwrTextParser
                 st.Consumed[i] = true;
                 if (trimmed.StartsWith("Module:", StringComparison.OrdinalIgnoreCase))
                     Attach(rows[idx], modCol, extraMod, idx, trimmed[7..].Trim());
+                else if (textCol >= 0) Attach(rows[idx], textCol, extraText, idx, trimmed);
                 else
-                    Attach(rows[idx], textCol, extraText, idx, trimmed);
+                {
+                    extraText[idx] = StackedSectionReader.JoinWrapped(extraText[idx], fragment, line);
+                    fragment = line.Length;
+                }
                 continue;
             }
             if (++misfits > 15) break;
@@ -385,11 +594,14 @@ public static partial class AwrTextParser
         // Extra columns for captured module / SQL text when the heading does not already have them.
         var addMod = modCol < 0 && extraMod.Any(x => x.Length > 0);
         var addText = textCol < 0 && extraText.Any(x => x.Length > 0);
-        if (addMod || addText)
+        if (!addMod && !addText) AddContainers(rows, containers, headers);
+        else
         {
+            var addContainer = containers.Any(x => x.Length > 0);
             var baseWidth = Math.Max(headers.Count, rows.Count == 0 ? 0 : rows.Max(x => x.Length));
             headers = [.. headers, .. Enumerable.Repeat("", baseWidth - headers.Count)];
             if (addMod) headers.Add("SQL Module");
+            if (addContainer) headers.Add("PDB Name");
             if (addText) headers.Add("SQL Text");
             for (var i = 0; i < rows.Count; i++)
             {
@@ -397,6 +609,7 @@ public static partial class AwrTextParser
                 if (row.Length < baseWidth) row = [.. row, .. Enumerable.Repeat("", baseWidth - row.Length)];
                 var list = row.ToList();
                 if (addMod) list.Add(extraMod[i]);
+                if (addContainer) list.Add(containers[i]);
                 if (addText) list.Add(extraText[i]);
                 rows[i] = [.. list];
             }
@@ -409,6 +622,48 @@ public static partial class AwrTextParser
         if (value.Length == 0) return;
         if (col >= 0 && col < row.Length) row[col] = row[col].Length == 0 ? value : row[col] + " " + value;
         else extras[idx] = extras[idx].Length == 0 ? value : extras[idx] + " " + value;
+    }
+
+    /// <summary>Segments by ...: owner and tablespace on one line, the object and its figures on the next, then the container.</summary>
+    private static List<string[]> ReadPairedRows(State st, int start, List<Column> colsA, List<Column> colsB, List<string> headers)
+    {
+        var lines = st.Lines;
+        var rows = new List<string[]>();
+        var containers = new List<string>();
+        List<string>? pending = null;
+        var segments = headers.Contains("Object Name");
+        for (var i = start; i < st.N; i++)
+        {
+            var line = lines[i];
+            if (line.Length == 0) continue;
+            if (st.Boundary[i] || IsDashRuler(line)) break;
+            st.Consumed[i] = true;
+            if (pending == null && rows.Count > 0 && ContainerLine().Match(line) is { Success: true } m) { containers[^1] = m.Groups[1].Value; continue; }
+            if (pending == null) { pending = SliceRow(line, colsA); continue; }
+            var figures = SliceRow(line, colsB);
+            if (segments)
+            {
+                // a name that fills its column was cut off: the object name at its end, the partition name at its beginning
+                if (figures[0].Length >= colsB[0].End - colsB[0].Start + 1) figures[0] += "…";
+                if (figures.Count > 1 && colsB.Count > 1 && figures[1].Length >= colsB[1].End - colsB[1].Start + 1) figures[1] = "…" + figures[1];
+            }
+            rows.Add([.. pending, .. figures]);
+            containers.Add("");
+            pending = null;
+        }
+        AddContainers(rows, containers, headers);
+        return rows;
+    }
+
+    /// <summary>Adds the "PDB Name" column of the HTML report when the text report names the containers.</summary>
+    private static void AddContainers(List<string[]> rows, List<string> containers, List<string> headers)
+    {
+        if (containers.All(c => c.Length == 0)) return;
+        var width = Math.Max(headers.Count, rows.Max(r => r.Length));
+        while (headers.Count < width) headers.Add("");
+        headers.Add("PDB Name");
+        for (var i = 0; i < rows.Count; i++)
+            rows[i] = [.. rows[i], .. Enumerable.Repeat("", width - rows[i].Length), containers[i]];
     }
 
     /// <summary>Tablespace / File IO Stats: an object-name line (which may wrap) followed by its stats line.</summary>
@@ -476,6 +731,7 @@ public static partial class AwrTextParser
 
         var top = j;
         while (top - 1 >= 0 && lines[top - 1].Length > 0 && !st.Consumed[top - 1] && !IsDashRuler(lines[top - 1]) && !IsTildeLine(lines[top - 1])) top--;
+        if (lines[top].Contains("DB/Inst:", StringComparison.Ordinal)) return (CleanTitle(lines[top]), top);
         for (var i = j; i >= top; i--)
         {
             var t = lines[i];

@@ -47,8 +47,11 @@ Advisor or SQL Monitor gets a uniform "Requires the Oracle Diagnostics Pack / Tu
 ## Known limits (honest list)
 
 * **No RAC view.** A report covers one instance; cluster-wide problems can be incomplete.
-* **Few real text AWR layouts were available.** The text parser is exercised by synthetic and a handful of real reports; unusual
-  column wrapping can lose a table (reported as a warning, never an exception).
+* **Text layouts differ between releases.** The layout of 19c is covered: sections over several pages, entries over several lines, containers.
+  Unusual column wrapping of another release can still lose a table (reported as a warning, never an exception). Text reports cut long
+  names off; a cut object name is shown with an ellipsis, and no statement that changes the object is written for it.
+* **Statspack in a container database** describes the database in which it is installed. Oracle does not support it in the root (CDB$ROOT);
+  such a report shows the load of the whole instance without the statements and objects behind it, and the analysis says so.
 * **Locales.** Fixed-width text reports whose thousands separator is an ordinary or non-breaking space cannot be split into columns
   reliably (use the HTML report); other formats are covered by tests that re-render the same report in German, French, Swiss, Indian
   and Spanish layouts and require identical findings. Languages that Oracle does not support in AWR text itself (the report headings are English) are out of scope.

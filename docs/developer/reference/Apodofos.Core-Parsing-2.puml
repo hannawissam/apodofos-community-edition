@@ -6,6 +6,8 @@ skinparam shadowing false
 left to right direction
 class AwrTextParser {
   static AwrReport Parse(string text, string sourcePath = "")
+  static string FullStatistic(string name)
+  static void CompleteEventNames(AwrReport report)
   static List<string> BuildHeaders(List<List<Token>> headingLines, Li...
   static List<Token> Tokens(string line)
   static bool IsDashRuler(string line)

@@ -36,9 +36,11 @@ class LicenceCaveats {
 }
 class OracleOwn {
   static bool IsStatement(string? text)
+  static bool StatisticsJobRan(AnalysisContext ctx)
   static bool IsSchema(string? owner)
   static double PerSecond(AnalysisContext ctx, string table, string c...
   static string TextOf(AnalysisContext ctx, AwrRow row)
+  static bool IsNotFromTheApplication(AnalysisContext ctx, AwrRow row)
   static string Cause(string text)
   static void Apply(AnalysisContext ctx)
 }
@@ -67,6 +69,7 @@ LicenceCaveats --> Finding
 LicenceCaveats --> SqlSnippet
 RootCauseAnalyzer --> Finding
 RootCauseAnalyzer --> Theme
+SanityScan --> OracleOwn
 SqlSnippet --> SqlSafe
 Theme --> Finding
 @enduml

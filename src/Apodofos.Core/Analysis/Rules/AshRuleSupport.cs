@@ -41,6 +41,7 @@ internal static class AshHelpers
         }
         // A big share of samples is only a share: with fewer active sessions than CPUs and no latency evidence (ASH has no average
         // wait times) nothing proves users were slowed down, so the finding cannot be Critical (and not High when the load is light).
+        // Waiting for a lock is such evidence: the session could not go on, however many CPUs were free.
         if (!latencyEvidence && ctx.Cpus is > 0 && ctx.Aas is { } aas)
         {
             var ratio = aas / ctx.Cpus.Value;

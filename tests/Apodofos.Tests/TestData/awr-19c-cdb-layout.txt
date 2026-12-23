@@ -1,0 +1,312 @@
+WORKLOAD REPOSITORY report for
+
+DB Name         DB Id    Unique Name DB Role          Edition Release    RAC CDB
+------------ ----------- ----------- ---------------- ------- ---------- --- ---
+SYNTHCDB      1234567890 SYNTHCDB    PRIMARY          EE      19.0.0.0.0 NO  YES
+
+Instance     Inst Num Startup Time
+------------ -------- ---------------
+synthcdb            1 02-Nov-26 06:00
+
+Host Name        Platform                         CPUs Cores Sockets Memory(GB)
+---------------- -------------------------------- ---- ----- ------- ----------
+synthhost        Linux x86 64-bit                    8     4       1      64.00
+
+              Snap Id      Snap Time      Sessions Curs/Sess  PDBs
+            --------- ------------------- -------- --------- -----
+Begin Snap:       700 02-Nov-26 10:00:00       120       1.1     2
+  End Snap:       701 02-Nov-26 10:30:00       125       1.2     2
+   Elapsed:               30.00 (mins)
+   DB Time:              100.00 (mins)
+
+Top ADDM Findings by Average Active Sessions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Finding Name                             Avg act Percen Task Name
+---------------------------------------- ------- ------ ------------------------
+Row Lock Waits                              3.30  45.00 ADDM:1234567890_1_701
+Top SQL Statements                          3.30  41.00 ADDM:1234567890_1_701
+Undersized PGA                              3.30   4.00 ADDM:1234567890_1_701
+Load Profile                    Per Second   Per Transaction  Per Exec  Per Call
+~~~~~~~~~~~~~~~            ---------------   --------------- --------- ---------
+             DB Time(s):               3.3               0.1      0.01      0.03
+              DB CPU(s):               1.5               0.0      0.00      0.01
+  Logical read (blocks):          90,000.0           2,000.0
+      Hard parses (SQL):               3.0               0.1
+           Parses (SQL):             200.0               4.0
+         Executes (SQL):           2,000.0              44.0
+           Transactions:              45.0
+
+Top 10 Foreground Events by Total Wait Time
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                                           Total Wait       Avg   % DB Wait
+Event                                Waits Time (sec)      Wait   time Class
+------------------------------ ----------- ---------- --------- ------ --------
+DB CPU                                         2700.0             45.0
+enq: TX - row lock contention        9,000     2700.0  300.00ms   45.0 Applicat
+direct path write temp              40,000      240.0    6.00ms    4.0 User I/O
+
+Host CPU
+~~~~~~~~                  Load Average
+ CPUs Cores Sockets     Begin       End     %User   %System      %WIO     %Idle
+----- ----- ------- --------- --------- --------- --------- --------- ---------
+    8     4       1      1.10      3.90      20.0       2.0       1.0      78.0
+
+Instance CPU
+~~~~~~~~~~~~
+              % of total CPU for Instance:      19.5
+              % of busy  CPU for Instance:      88.6
+  %DB time waiting for CPU - Resource Mgr:       0.0
+
+Foreground Wait Events                  DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> ordered by wait time desc, waits desc (idle events last)
+
+                                                Total
+                                       %Time     Wait              Waits   % DB
+Event                            Waits -outs Time (s)  Avg wait     /txn   time
+-------------------------- ----------- ----- -------- --------- -------- ------
+enq: TX - row lock content       9,000           2700  300.00ms      0.1   45.0
+direct path write temp          40,000            240    6.00ms      0.5    4.0
+                          ------------------------------------------------------
+
+
+Wait Event Histogram                    DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> Units for Total Waits column: K is 1000, M is 1000000, G is 1000000000
+-> Ordered by Event (idle events last)
+
+                                                 % of Total Waits
+                                 -----------------------------------------------
+                           Total
+Event                      Waits  <8us <16us <32us <64us <128u <256u <512u >=512
+------------------------- ------ ----- ----- ----- ----- ----- ----- ----- -----
+Disk file operations I/O      74   8.1   9.5  13.5  16.2  27.0   4.1        21.6
+direct path write temp     40.0K              1.0   2.0   7.0  40.0  50.0
+
+Wait Event Histogram                    DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> Units for Total Waits column: K is 1000, M is 1000000, G is 1000000000
+-> Ordered by Event (idle events last)
+
+                                                 % of Total Waits
+                                 -----------------------------------------------
+                           Total
+Event                      Waits  <8us <16us <32us <64us <128u <256u <512u >=512
+------------------------- ------ ----- ----- ----- ----- ----- ----- ----- -----
+enq: TX - row lock conten   9000                                           100.0
+                          ------------------------------------------------------
+
+
+SQL ordered by Elapsed Time             DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> Resources reported for PL/SQL code includes the resources used by all SQL
+   statements called by the code.
+-> Captured SQL account for   91.0% of Total DB Time (s):           6,000
+
+        Elapsed                  Elapsed Time
+        Time (s)    Executions  per Exec (s)  %Total   %CPU    %IO    SQL Id
+---------------- -------------- ------------- ------ ------ ------ -------------
+         2,650.0          9,000          0.29   44.2     .1     .0 7h5x2k9m1c3vz
+Module: orderentry
+   PDB: SALESPDB
+UPDATE stock_levels SET qty = qty - 1 WHERE item_id = :1
+
+           700.0            100          7.00   11.7   85.0     .0 a1b2c3d4e5f6g
+Module: reports
+
+SQL ordered by Elapsed Time             DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> Resources reported for PL/SQL code includes the resources used by all SQL
+   statements called by the code.
+-> Captured SQL account for   91.0% of Total DB Time (s):           6,000
+
+        Elapsed                  Elapsed Time
+        Time (s)    Executions  per Exec (s)  %Total   %CPU    %IO    SQL Id
+---------------- -------------- ------------- ------ ------ ------ -------------
+   PDB: SALESPDB
+SELECT o.order_no, o.status, c.customer_name, c.region_code, a.street_line FROM 
+sales_orders o JOIN customers c ON c.customer_id = o.customer_id JOIN addresses 
+a ON a.customer_id = c.customer_id WHERE o.status = 'OPEN' ORDER BY o.order_no
+
+           300.0              1        300.00    5.0   90.0     .0 0p9o8i7u6y5t4
+Module: nightly
+   PDB: SALESPDB
+--------------------------------
+begin sales_api.close_day; end;
+
+                          ------------------------------------------------------
+
+SQL ordered by Parse Calls              DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> Total Parse Calls:         360,000
+
+                            % Total
+ Parse Calls  Executions     Parses    SQL Id
+------------ ----------- --------- -------------
+      90,000      90,000     25.00 3nkd3g3ju5ph1
+   PDB: CDB$ROOT
+select obj#,type#,ctime,mtime,stime,status from obj$ where owner#=:1
+
+                          ------------------------------------------------------
+
+
+Instance Activity Stats                 DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> Ordered by statistic name
+
+Statistic                                     Total     per Second     per Trans
+-------------------------------- ------------------ -------------- -------------
+CPU used by this session                    270,000          150.0           3.3
+consistent gets                         150,000,000       83,333.3       1,851.9
+
+Instance Activity Stats                 DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> Ordered by statistic name
+
+Statistic                                     Total     per Second     per Trans
+-------------------------------- ------------------ -------------- -------------
+physical reads                              900,000          500.0          11.1
+redo size                             1.800000E+09   1.000000E+06      22,222.2
+                          ------------------------------------------------------
+
+Instance Activity Stats - Absolute ValuesDB/Inst: SYNTHCDB/synthcdb  Snaps: 700-
+-> Statistics with absolute values (should not be diffed)
+
+Statistic                            Begin Value       End Value
+-------------------------------- --------------- ---------------
+logons current                               120             125
+                          ------------------------------------------------------
+
+IOStat by Function/Filetype summary     DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> Ordered by (Data Read + Write) desc for each function
+
+  Reads:  Reqs    Data   Writes:  Reqs    Data    Waits:      Avg
+    Data per sec per sec    Data per sec per sec   Count     Time
+ ------- ------- ------- ------- ------- ------- ------- ----------
+ LGWR (Log File)
+      0M     0.0      0M    210M   213.1   .624M       0
+LGWR
+      0M     0.0      0M    210M   213.1   .624M       0
+                          ------------------------------------------------------
+
+Latch Sleep Breakdown                   DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> ordered by misses desc
+
+                                       Get                                 Spin
+Latch Name                        Requests       Misses      Sleeps        Gets
+-------------------------- --------------- ------------ ----------- -----------
+shared pool                      2,000,000        1,000         125         880
+   PDB: CDB$ROOT
+cache buffers chains            70,000,000          300           2         299
+   PDB: CDB$ROOT
+                          ------------------------------------------------------
+
+
+Segments by Row Lock Waits              DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> % of Capture shows % of row lock waits for each top segment compared
+   with total row lock waits for all segments captured by the Snapshot
+
+                     Tablespace
+Owner                   Name
+-------------------- ----------
+                     Subobject  Obj.                            Row Lock    % of
+Object Name            Name     Type        Obj#   Dataobj#        Waits Capture
+-------------------- ---------- ----- ---------- ---------- ------------ -------
+SALES                SALES_DATA
+STOCK_LEVELS                    TABLE      90001      90001        8,990   99.89
+   PDB: SALESPDB
+SALES                SALES_DATA
+CUSTOMER_ORDER_LINES 026_Q4_EU1 TABLE      90002      90002           10     .11
+   PDB: SALESPDB
+                          ------------------------------------------------------
+
+SGA Memory Summary                      DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+
+                                                      End Size (Bytes)
+SGA regions                     Begin Size (Bytes)      (if different)
+------------------------------ ------------------- -------------------
+Database Buffers                     8,000,000,000
+Fixed Size                               9,000,000
+                               -------------------
+sum                                  8,009,000,000
+                          ------------------------------------------------------
+
+
+Parameters modified by this container   DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> This section shows all the modified initialization parameters that
+were in effect during the entire snapshot interval
+
+                                                                End value
+Parameter Name                Begin value                       (if different)
+----------------------------- --------------------------------- --------------
+cursor_sharing                FORCE
+   PDB: CDB$ROOT
+sga_target                    8589934592
+   PDB: CDB$ROOT
+                          ------------------------------------------------------
+
+Parameters modified by other containers DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+
+                                                                End value
+Parameter Name                Begin value                       (if different)
+----------------------------- --------------------------------- --------------
+sga_target                    0
+   PDB: SALESPDB
+                          ------------------------------------------------------
+
+
+Top SQL with Top Events                 DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> Top SQL statements by DB Time along with the top events by DB Time
+
+                 SQL ID            Plan Hash           Executions     % Activity
+----------------------- -------------------- -------------------- --------------
+                                                                           % Row
+Event                          % Event Top Row Source                     Source
+------------------------------ ------- --------------------------------- -------
+                              Container Name
+ -------------------------------------------
+          7h5x2k9m1c3vz           1111111111                  500          45.00
+enq: TX - row lock contention    44.00 UPDATE                              44.00
+UPDATE stock_levels SET qty = qty - 1 WHERE item_id = :1
+                                    SALESPDB
+
+          a1b2c3d4e5f6g           2222222222                   90          12.00
+CPU + Wait for CPU               10.00 TABLE ACCESS - FULL                  9.00
+SELECT o.order_no, o.status, c.customer_name, c.region_code, a.street_line FROM 
+sales_orders o JOIN customers c ON c.customer_id = o.customer_id JOIN addresses 
+a ON a.customer_id = c.customer_id WHERE o.status = 'OPEN' ORDER BY o.order_no
+                                    SALESPDB
+
+
+direct path write temp            2.00 SORT - ORDER BY                      2.00
+
+                          ------------------------------------------------------
+
+Top Blocking Sessions                   DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+-> 'XIDs' shows the number of distinct transaction IDs sampled in ASH
+
+ Blocking Sid (Inst) % Activity Event Caused                      % Event
+-------------------- ---------- ------------------------------ ----------
+User                 Program                          # Samples Active     XIDs
+-------------------- ------------------------------ ------------------ --------
+   301, 4711(     1)      40.00 enq: TX - row lock contention       40.00
+SHOPAPP              JDBC Thin Client                  10/180 [  6%]        1
+
+                          ------------------------------------------------------
+
+Top PL/SQL Procedures                   DB/Inst: SYNTHCDB/synthcdb  Snaps: 700-7
+
+PL/SQL Entry Subprogram                                           % Activity
+----------------------------------------------------------------- ----------
+PL/SQL Current Subprogram                                          % Current
+----------------------------------------------------------------- ----------
+                             Container Name
+-------------------------------------------
+SALES.SALES_API.CLOSE_DAY                                              30.00
+   SQL                                                                 20.00
+                                   SALESPDB
+
+   SALES.SALES_API.PRICE                                               10.00
+                                   SALESPDB
+                          ------------------------------------------------------
+
+          ADDM Report for Task 'ADDM:1234567890_1_701'
+          --------------------------------------------
+
+Analysis Period
+---------------
+AWR snapshot range from 700 to 701.
+
+End of Report

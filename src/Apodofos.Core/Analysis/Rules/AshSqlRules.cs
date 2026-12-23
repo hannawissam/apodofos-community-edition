@@ -29,7 +29,8 @@ public sealed class AshSqlRules : IRule
     {
         var t = T(ctx, "Top SQL with Top Events", "Top SQL Statements");
         if (t == null || t.Rows.Count == 0) return;
-        var sqls = Distinct(t, "SQL ID").Where(r => (r.Val("% Activity") ?? 0) >= 5).OrderByDescending(r => r.Val("% Activity")).Take(4).ToList();
+        var sqls = Distinct(t, "SQL ID").Where(r => (r.Val("% Activity") ?? 0) is >= 5 and var share && (ctx.Info.AshSampleCount is not { } samples || samples * share / 100 >= 5)) // fewer samples prove nothing
+            .OrderByDescending(r => r.Val("% Activity")).Take(4).ToList();
         foreach (var r in sqls)
         {
             var id = r.Str("SQL ID");
@@ -151,7 +152,8 @@ public sealed class AshSqlRules : IRule
             WhyItMatters = "Full scans read far more data than necessary, using CPU and disk that other users need.",
             Technical = $"Top SQL with Top Row Sources: TABLE ACCESS FULL / INDEX FAST FULL SCAN entries add up to {P(pct)}; the largest is {worst.Str("Row Source")} in SQL {worst.Str("SQL ID")} ({P(worst.Val("% RwSrc"))}, event {worst.Str("Top Event")}). Verify whether the table is large and whether a selective predicate could use an index.",
             Evidence = scans.OrderByDescending(r => r.Val("% RwSrc") ?? 0).Take(5).Select(r => new Evidence(r.Str("SQL ID"), r.Str("Row Source"), $"{r.Str("% RwSrc")}% of activity; {r.Str("Top Event")}")).ToList(),
-            Recommendations = ["Check the plan of these statements and whether a suitable index exists.", "Make sure optimizer statistics are current; consider partitioning for large scanned tables."],
+            Recommendations = [.. ForcesFullScan(worst.Str("SQL Text")) || ForcesFullScan(ctx.SqlTexts.GetValueOrDefault(worst.Str("SQL ID"), "")) ? new[] { $"{worst.Str("SQL ID")}: {FullHintAdvice}" } : [],
+                "Check the plan of these statements and whether a suitable index exists.", "Make sure optimizer statistics are current; consider partitioning for large scanned tables."],
             Sql = [Plan(worst.Str("SQL ID"))],
             Docs = [D.AccessPaths, D.ReadingPlans],
             SourceViews = ["V$ACTIVE_SESSION_HISTORY"],
@@ -208,8 +210,13 @@ public sealed class AshSqlRules : IRule
             "Compiling is expensive and serialises on shared memory; high levels signal literal SQL or a shared pool that is too small.",
             "Phase 'Hard Parse' from SQL_EXEC_OPCODE/IN_HARD_PARSE flags. See Top Parsing Module/Action and Top SQL using literals.",
             ["Use bind variables and check the Top Parsing Module/Action section for the program responsible.", "Check the shared pool size and cursor invalidations (DDL, statistics gathering)."], Severity.High);
-        Add(parse, 10, "Parsing took {p} of sampled activity", "A large share of the time went into parsing (soft) SQL statements.", "Frequent soft parses mean the application re-submits the same statements instead of reusing prepared ones.",
-            "Phase 'Parse' (soft parse and parse-call overhead). Use SESSION_CACHED_CURSORS and application-side statement caching.", ["Enable statement caching in the connection pool or driver; raise SESSION_CACHED_CURSORS."], Severity.Medium);
+        // Oracle counts a hard parse in the phase 'Parse' as well: only the rest is the soft parsing that statement caching avoids
+        var soft = Math.Max(0, parse - hard);
+        var hardFirst = hard >= 5 && hard >= soft;
+        Add(soft, 10, hard > 0 ? "Parsing took {p} of sampled activity, hard parsing not counted" : "Parsing took {p} of sampled activity", "A large share of the time went into parsing (soft) SQL statements.", "Frequent soft parses mean the application re-submits the same statements instead of reusing prepared ones.",
+            "Phase 'Parse' (soft parse and parse-call overhead). Use SESSION_CACHED_CURSORS and application-side statement caching.", hardFirst
+                ? ["Fix the hard parsing first (see that finding): statements whose text is new each time cannot be cached, and their parse calls are part of this time."]
+                : ["Enable statement caching in the connection pool or driver.", "Raise SESSION_CACHED_CURSORS only when sessions fill their cursor cache."], hardFirst ? Severity.Low : Severity.Medium);
         Add(conn, 5, "Connection management took {p} of sampled activity", "Sessions spent {p} of the time logging on and off the database.", "Opening a new connection for every request is expensive and can saturate the listener and server.",
             "Phase 'Connection Management' (logon/logoff). Look for connection storms and missing connection pooling.", ["Use a connection pool and keep connections open between requests."], Severity.Medium);
         Add(seq, 5, "Sequence loading took {p} of sampled activity", "Sessions spent {p} of the time waiting to refill sequence number caches.", "A sequence with a small cache becomes a serialisation point under concurrency.",

@@ -1,0 +1,163 @@
+ASH Report For SYNTHCDB/synthcdb
+
+DB Name         DB Id    Instance     Inst Num Release     RAC Host
+------------ ----------- ------------ -------- ----------- --- ------------
+SYNTHCDB      1234567890 synthcdb            1 19.0.0.0.0  NO  synthhost
+
+CPUs           SGA Size       Buffer Cache        Shared Pool    ASH Buffer Size
+---- ------------------ ------------------ ------------------ ------------------
+   8     8,192M (100%)     6,000M (73.2%)     1,600M (19.5%)       16.0M (0.2%)
+In-memory Area Size
+------------------
+       0.0M (0.0%)
+
+
+          Analysis Begin Time:   02-Nov-26 10:00:00
+            Analysis End Time:   02-Nov-26 10:30:00
+                 Elapsed Time:        30.0 (mins)
+            Begin Data Source:   V$ACTIVE_SESSION_HISTORY
+              End Data Source:   V$ACTIVE_SESSION_HISTORY
+                 Sample Count:       6,000
+      Average Active Sessions:        3.33
+  Avg. Active Session per CPU:        0.42
+                Report Target:   None specified
+
+Top User Events              DB/Inst: SYNTHCDB/synthcdb  (Nov 02 10:00 to 10:30)
+
+                                                               Avg Active
+Event                               Event Class        % Event   Sessions
+----------------------------------- --------------- ---------- ----------
+enq: TX - row lock contention       Application          60.00       2.00
+CPU + Wait for CPU                  CPU                  30.00       1.00
+          -------------------------------------------------------------
+
+Top Event P1/P2/P3 Values    DB/Inst: SYNTHCDB/synthcdb  (Nov 02 10:00 to 10:30)
+
+Event                          % Event  P1 Value, P2 Value, P3 Value % Activity
+------------------------------ ------- ----------------------------- ----------
+Parameter 1                Parameter 2                Parameter 3
+-------------------------- -------------------------- --------------------------
+enq: TX - row lock contention    60.00   "1415053318","65536","6635"      40.00
+name|mode                  usn<<16 | slot             sequence
+
+                                         "1415053318","65537","7001"      20.00
+
+
+          -------------------------------------------------------------
+
+Top Phases of Execution      DB/Inst: SYNTHCDB/synthcdb  (Nov 02 10:00 to 10:30)
+
+                                          Avg Active
+Phase of Execution             % Activity   Sessions
+------------------------------ ---------- ----------
+SQL Execution                       70.00       2.33
+Parse                               26.00       0.87
+Hard Parse                          20.00       0.67
+          -------------------------------------------------------------
+
+
+Top SQL with Top Events      DB/Inst: SYNTHCDB/synthcdb  (Nov 02 10:00 to 10:30)
+
+                 SQL ID         FullPlanhash             Planhash
+----------------------- -------------------- --------------------
+           Sampled #
+       of Executions     % Activity Event
+-------------------- -------------- ------------------------------
+% Event Top Row Source                    % RwSrc
+------- --------------------------------- -------
+                              Container Name
+ -------------------------------------------
+          7h5x2k9m1c3vz            333333333           1111111111
+                 500          60.00 enq: TX - row lock contention
+  60.00 UPDATE                              60.00
+UPDATE stock_levels SET qty = qty - 1 WHERE item_id = :1
+                                    SALESPDB
+
+          a1b2c3d4e5f6g            444444444           2222222222
+                  90          25.00 CPU + Wait for CPU
+  21.00 TABLE ACCESS - FULL                 21.00
+SELECT o.order_no, o.status, c.customer_name, c.region_code, a.street_line FROM 
+sales_orders o JOIN customers c ON c.customer_id = o.customer_id JOIN addresses 
+a ON a.customer_id = c.customer_id WHERE o.status = 'OPEN' ORDER BY o.order_no
+                                    SALESPDB
+
+
+                                    direct path write temp
+   4.00 SORT - ORDER BY                      4.00
+
+
+          -------------------------------------------------------------
+
+Top SQL with Top Row Sources DB/Inst: SYNTHCDB/synthcdb  (Nov 02 10:00 to 10:30)
+
+                 SQL ID         FullPlanHash             PlanHash
+----------------------- -------------------- --------------------
+           Sampled #
+       of Executions     % Activity
+-------------------- --------------
+Row Source                               % RwSrc Top Event               % Event
+---------------------------------------- ------- ----------------------- -------
+                              Container Name
+ -------------------------------------------
+          a1b2c3d4e5f6g            444444444           2222222222
+                  90          25.00
+TABLE ACCESS - FULL                        21.00 CPU + Wait for CPU        21.00
+SELECT o.order_no, o.status, c.customer_name, c.region_code, a.street_line FROM 
+sales_orders o JOIN customers c ON c.customer_id = o.customer_id JOIN addresses 
+a ON a.customer_id = c.customer_id WHERE o.status = 'OPEN' ORDER BY o.order_no
+                                    SALESPDB
+
+
+
+SORT - ORDER BY                             4.00 direct path write temp     4.00
+
+
+          -------------------------------------------------------------
+
+Top Sessions                 DB/Inst: SYNTHCDB/synthcdb  (Nov 02 10:00 to 10:30)
+-> '# Samples Active' shows the number of ASH samples in which the session
+      was found waiting for that particular event.
+
+   Sid, Serial# % Activity Event                             % Event
+--------------- ---------- ------------------------------ ----------
+User                 Program                          # Samples Active     XIDs
+-------------------- ------------------------------ ------------------ --------
+      501, 8800      12.00 enq: TX - row lock contention        10.00
+SHOPAPP              JDBC Thin Client                 720/1800 [ 40%]        0
+
+                           CPU + Wait for CPU                   2.00
+                                                       36/1800 [  2%]        0
+
+          -------------------------------------------------------------
+
+Top Blocking Sessions        DB/Inst: SYNTHCDB/synthcdb  (Nov 02 10:00 to 10:30)
+
+ Blocking Sid (Inst) % Activity Event Caused                      % Event
+-------------------- ---------- ------------------------------ ----------
+User                 Program                          # Samples Active     XIDs
+-------------------- ------------------------------ ------------------ --------
+   301, 4711(     1)      20.00 enq: TX - row lock contention       20.00
+SHOPAPP              JDBC Thin Client                  90/1800 [  5%]        1
+
+   302, 4712(     1)      20.00 enq: TX - row lock contention       20.00
+SHOPAPP              JDBC Thin Client                  90/1800 [  5%]        1
+
+   303, 4713(     1)      18.00 enq: TX - row lock contention       18.00
+SHOPAPP              JDBC Thin Client                  90/1800 [  5%]        1
+
+          -------------------------------------------------------------
+
+Top DB Objects               DB/Inst: SYNTHCDB/synthcdb  (Nov 02 10:00 to 10:30)
+
+      Object ID % Activity Event                             % Event
+--------------- ---------- ------------------------------ ----------
+Object Name (Type)                                    Tablespace
+----------------------------------------------------- --------------------------
+                             Container Name
+-------------------------------------------
+          90001      60.00 enq: TX - row lock contention       60.00
+SALES.STOCK_LEVELS (TABLE)                            SALES_DATA
+                                   SALESPDB
+          -------------------------------------------------------------
+
+End of Report

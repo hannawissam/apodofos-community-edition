@@ -129,11 +129,21 @@ public sealed class AwrReport
         return result;
     }
 
+    /// <summary>
+    /// The parameters of the instance. Reports of a container database (19c) print them as "Parameters modified by this
+    /// container" and the settings of the pluggable databases in a table of their own.
+    /// </summary>
+    public AwrTable? ParameterTable() => Table("init.ora Parameters", "Parameters modified by this container");
+
+    /// <summary>True when a row of <see cref="ParameterTable"/> holds the setting of a pluggable database, not of the instance.</summary>
+    public static bool IsPdbParameter(string? container) =>
+        !string.IsNullOrWhiteSpace(container) && !container.Trim().Equals("CDB$ROOT", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>init.ora parameter name -> begin value (lower-case names).</summary>
     public Dictionary<string, string> InitParameters()
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var t = Table("init.ora Parameters");
+        var t = ParameterTable();
         if (t == null) return result;
         var nameCol = t.Col("Parameter Name");
         var valCol = t.Col("Begin value", "Begin Value");
@@ -146,24 +156,34 @@ public sealed class AwrReport
         {
             if (r.Length <= Math.Max(nameCol, valCol) || r[nameCol].Length == 0) continue;
             var name = r[nameCol].Trim();
-            var isPdbRow = pdbCol >= 0 && pdbCol < r.Length && r[pdbCol].Trim().Length > 0;
+            var isPdbRow = pdbCol >= 0 && pdbCol < r.Length && IsPdbParameter(r[pdbCol]);
             if (isPdbRow && result.ContainsKey(name)) continue;
             result[name] = r[valCol].Trim();
         }
         return result;
     }
 
-    /// <summary>SQL Id -> SQL text, from "Complete List of SQL Text".</summary>
+    /// <summary>SQL Id -> SQL text, from "Complete List of SQL Text"; text reports have no such list, there the text printed with the statement is used.</summary>
     public Dictionary<string, string> SqlTexts()
     {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var t = Table("Complete List of SQL Text");
-        if (t == null) return result;
-        var idCol = t.Col("SQL Id");
-        var txtCol = t.Col("SQL Text");
-        if (idCol < 0 || txtCol < 0) return result;
-        foreach (var r in t.Rows)
-            if (r.Length > Math.Max(idCol, txtCol)) result[r[idCol].Trim()] = r[txtCol];
+        if (t != null) Read(t, overwrite: true);
+        else if (Format == AwrReportFormat.Text)
+            foreach (var s in Tables.Where(x => x.TitleStartsWith("SQL ordered by") || x.TitleStartsWith("Top SQL with"))) Read(s, overwrite: false);
         return result;
+
+        void Read(AwrTable from, bool overwrite)
+        {
+            var idCol = from.Col("SQL Id");
+            var txtCol = from.Col("SQL Text");
+            if (idCol < 0 || txtCol < 0) return;
+            foreach (var r in from.Rows)
+            {
+                if (r.Length <= Math.Max(idCol, txtCol) || r[txtCol].Length == 0) continue;
+                if (overwrite) result[r[idCol].Trim()] = r[txtCol];
+                else result.TryAdd(r[idCol].Trim(), r[txtCol]);
+            }
+        }
     }
 }

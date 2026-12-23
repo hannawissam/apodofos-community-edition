@@ -7,6 +7,7 @@ left to right direction
 class CoverageGapRules {
   string Name
   void Evaluate(AnalysisContext ctx)
+  static double? SlowShare(AnalysisContext ctx, string eventName)
 }
 class IoAndMemoryRules {
   string Name
@@ -42,11 +43,12 @@ class RuleHelpers {
   static bool IsPdbReport(AnalysisContext ctx)
   static bool IsEbsSeededOwner(AnalysisContext ctx, string? owner)
   static bool IsIotIndexName(string? name)
-  ... 14 more
+  ... 23 more
 }
 class LoadAndEfficiencyRules {
   string Name
   void Evaluate(AnalysisContext ctx)
+  static string SequencesInUse(AnalysisContext ctx)
   static List<Evidence> RatioEvidence(AnalysisContext ctx)
 }
 class ResourceManagerRules {

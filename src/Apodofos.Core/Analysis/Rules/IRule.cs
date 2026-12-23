@@ -144,7 +144,7 @@ internal static class RuleHelpers
     /// </summary>
     public static string? Param(AnalysisContext ctx, string name)
     {
-        var t = ctx.Report.Table("init.ora Parameters");
+        var t = ctx.Report.ParameterTable();
         if (t == null) return ctx.Param(name);
         var nameCol = t.Col("Parameter Name");
         var valCol = t.Col("Begin value", "Begin Value");
@@ -155,7 +155,7 @@ internal static class RuleHelpers
         {
             if (row.Length <= Math.Max(nameCol, valCol) || !row[nameCol].Trim().Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
             var v = row[valCol].Trim().Trim('\'', '"');
-            var isPdb = pdbCol >= 0 && pdbCol < row.Length && row[pdbCol].Trim().Length > 0;
+            var isPdb = pdbCol >= 0 && pdbCol < row.Length && AwrReport.IsPdbParameter(row[pdbCol]);
             if (!isPdb) return v;
             any ??= v;
         }
@@ -187,6 +187,53 @@ internal static class RuleHelpers
         var share = seg.Col("%Total", "% of Capture");
         return share > 0 ? share - 1 : -1;
     }
+
+    /// <summary>
+    /// True when the ASH figures of an AWR report rest on enough samples: it keeps one sample of an active session every ten seconds,
+    /// so a share of a short or quiet period can stand for one or two samples, and that proves nothing.
+    /// </summary>
+    public static bool EnoughSamples(AnalysisContext ctx, double pct) => ctx.DbTimeSec is not { } dbTime || dbTime / 10 * pct / 100 >= 5;
+
+    /// <summary>
+    /// True when the processors were contended: a full server, sessions held back by Resource Manager, or far more active sessions
+    /// than CPUs. The background processes then wait for a processor as well, and that time is inside the waits they report.
+    /// </summary>
+    public static bool ProcessorsContended(AnalysisContext ctx) =>
+        HostIdle(ctx) is < 10 || WaitClassPct(ctx, "Scheduler") is >= 1 || ctx.Aas is { } aas && ctx.Cpus is > 0 && aas >= 2 * ctx.Cpus.Value;
+
+    /// <summary>
+    /// The part of the buffer busy waits that 'Buffer Wait Statistics' accounts for (0 to 1); null when the section or a figure is
+    /// missing. A report taken in the root of a container database counts the waits of all databases but the blocks of the root only.
+    /// </summary>
+    public static double? BufferClassesCover(AnalysisContext ctx)
+    {
+        var waits = ForegroundEvent(ctx, "buffer busy waits").Val("Waits");
+        return waits is > 0 && ctx.Report.Table("Buffer Wait Statistics") is { Rows.Count: > 0 } t ? t.DataRows.Sum(r => r.Num("Waits") ?? 0) / waits : null;
+    }
+
+    /// <summary>True when the statement itself orders the full scan with a hint: then no index and no statistics change its plan.</summary>
+    public static bool ForcesFullScan(string text) =>
+        System.Text.RegularExpressions.Regex.IsMatch(text, @"/\*\+[^*]*\bfull\s*\(", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    public const string FullHintAdvice = "The statement carries a FULL hint, which forces the scan. Test it without the hint before anything else: with the hint, no index is used.";
+
+    /// <summary>
+    /// Latches, mutexes and busy blocks are held for an instant by whoever uses them: the sessions that ASH names as blockers of such
+    /// a wait hold no lock and have no transaction to shorten. The finding on the wait itself says what to do.
+    /// </summary>
+    public static bool IsShortHold(string eventName) =>
+        System.Text.RegularExpressions.Regex.IsMatch(eventName, @"^(latch|library cache: |row cache |cursor: |buffer busy|read by other session|gc |enq: TX - index contention)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>True for a name that the text report cut off (marked with an ellipsis by the reader).</summary>
+    public static bool IsCut(string name) => name.EndsWith('…');
+
+    /// <summary>The part of the name that the report shows.</summary>
+    public static string CutName(string name) => name.TrimEnd('…');
+
+    /// <summary>The condition that finds an object by its name; a name that the report cut off is searched by its beginning.</summary>
+    public static string NameEquals(string column, string name) => IsCut(name)
+        ? $"{column} LIKE '{SqlSafe.Literal(CutName(name)).Replace("_", "\\_")}%' ESCAPE '\\'"
+        : $"{column} = '{SqlSafe.Literal(name)}'";
 
     public static string SegmentName(AwrRow r)
     {

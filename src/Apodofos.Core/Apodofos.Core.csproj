@@ -12,6 +12,9 @@
     <EmbeddedResource Include="Web\**\*" LogicalName="Apodofos.Web.%(Filename)%(Extension)" />
     <!-- Offline Oracle documentation catalog (links, keywords and own-word summaries only; no Oracle text). -->
     <EmbeddedResource Include="Knowledge\doc-catalog.json" LogicalName="Apodofos.Docs.doc-catalog.json" />
+    <!-- Names and classes of the wait events, for reports that do not print the class. -->
+    <EmbeddedResource Include="Knowledge\wait-classes.txt" LogicalName="Apodofos.WaitClasses.txt" />
+    <EmbeddedResource Include="Knowledge\dictionary-tables.txt" LogicalName="Apodofos.DictionaryTables.txt" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Apodofos.Tests" />

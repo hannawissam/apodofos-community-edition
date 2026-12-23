@@ -35,7 +35,7 @@ public sealed class ResourceManagerRules : IRule
 
         var plain = $"The database's Resource Manager (a built-in traffic controller that shares CPU between groups of users) deliberately paused sessions for about {P(share)} of the database time. "
                     + (cpuBusy ? "The server's CPUs were nearly full, so this is Resource Manager doing its job." : idle is null ? "This report has no host CPU figures, so it cannot say whether the CPUs were full; if they were not, the pauses come from a limit in the active resource plan."
-                       : $"The server still had {P(idle, 0)} of its CPU idle, so the pauses came from a limit set in the active resource plan, not from a shortage of CPUs.")
+                       : $"The server still had {P(idle, 0)} of its CPU idle, so the pauses came from a limit and not from a full server: a directive of the active resource plan, or a CPU_COUNT below the number of CPUs.")
                     + (maintenance ? $" The active plan ('{plan}') is the one Oracle switches on during its automatic maintenance windows (nightly by default), which reserves CPU for maintenance jobs and caps user work." : "");
 
         ctx.Add(new Finding
@@ -183,10 +183,18 @@ public sealed class CdbNoteRules : IRule
     public void Evaluate(AnalysisContext ctx)
     {
         if (ctx.Info.IsCdb != true) return;
+        // only the statements and the segments show activity; the parameter and memory sections name every container
         var containers = ctx.Report.Tables
+            .Where(t => t.TitleStartsWith("SQL ordered by") || t.TitleStartsWith("Segments by") || t.TitleStartsWith("Top SQL"))
             .SelectMany(t => t.Headers.Select((h, i) => (t, i, h)).Where(x => x.h is "PDB Name" or "Container Name").SelectMany(x => t.Rows.Where(r => r.Length > x.i).Select(r => r[x.i].Trim())))
-            .Where(v => v.Length > 0 && v != "N/A")
+            .Where(v => v.Length > 0 && v is not ("N/A" or "CDB$ROOT" or "PDB$SEED"))
             .GroupBy(v => v).OrderByDescending(g => g.Count()).Select(g => g.Key).Take(8).ToList();
+        // a container that hardly used any time is not where the activity was
+        if (ctx.Report.Table("SQL ordered by Elapsed Time") is { Rows.Count: > 0 } sql && sql.HasColumn("PDB Name"))
+        {
+            var used = sql.DataRows.GroupBy(r => r.Str("PDB Name").Trim()).Where(g => g.Sum(r => r.Num("%Total") ?? 0) >= 1).Select(g => g.Key).ToHashSet();
+            if (containers.Any(used.Contains)) containers.RemoveAll(c => !used.Contains(c));
+        }
         ctx.Add(new Finding
         {
             Severity = Severity.Info,
@@ -194,7 +202,7 @@ public sealed class CdbNoteRules : IRule
             Title = containers.Count > 0 ? $"This is a multitenant (CDB) report; the activity belongs to pluggable database(s) {string.Join(", ", containers)}" : "This is a multitenant (CDB) report",
             Plain = "The database is a 'container' that hosts one or more pluggable databases (PDBs). The statements, tables and parameters in this report are labelled with the pluggable database they belong to.",
             WhyItMatters = "To investigate a SQL statement or object from this report you must connect to the right container; queries run in the wrong one return nothing.",
-            Technical = "The queries in the findings use DBA_HIST_* views. Run them inside the PDB when PDB-level AWR snapshots exist (AWR_PDB_AUTOFLUSH_ENABLED=TRUE, snapshots visible in DBA_HIST_SNAPSHOT of the PDB), otherwise connect to CDB$ROOT and use the CDB_HIST_* views filtered on CON_ID. Parameters can differ per PDB: the report lists a CDB-level and a PDB-level row for some of them.",
+            Technical = "The queries in the findings use DBA_HIST_* views. Run them in the pluggable database that owns the statement or object: in 19c these views show the snapshots of the root there as well, limited to that database, while a query about a statement of a pluggable database can return nothing in CDB$ROOT. Parameters can differ per PDB: the report lists a CDB-level and a PDB-level row for some of them.",
             Evidence = containers.Select(c => new Evidence("Container", c)).ToList(),
             Recommendations = ["Connect to the container named in the 'PDB Name' / 'Container Name' column before running the SQL from these findings."],
             Sql = [new("Pluggable databases and the AWR snapshot setting", "SELECT con_id, name, open_mode FROM v$pdbs;\nSELECT name, value FROM v$parameter WHERE name = 'awr_pdb_autoflush_enabled';")],

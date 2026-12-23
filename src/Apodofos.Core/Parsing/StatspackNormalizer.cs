@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Apodofos.Core.Knowledge;
 using Apodofos.Core.Model;
 
 namespace Apodofos.Core.Parsing;
@@ -24,6 +25,7 @@ internal static partial class StatspackNormalizer
         ["sql ordered by elapsed"] = "SQL ordered by Elapsed Time",
         ["sql ordered by disk reads"] = "SQL ordered by Reads",
         ["os statistics"] = "Operating System Statistics",
+        ["os statistics detail"] = "Operating System Statistics - Detail",
         ["top 5 wait events"] = "Top 5 Timed Events",
         ["cache sizes end"] = "Cache Sizes",
         ["enqueue activity"] = "Enqueue Activity",
@@ -41,18 +43,31 @@ internal static partial class StatspackNormalizer
 
     // ------------------------------------------------------------------------------------------ event knowledge
 
+    /// <summary>Idle for Statspack (its own list) without being in the idle class of Oracle Database 19c: names of other releases, and the time a client takes to send or fetch.</summary>
     private static readonly HashSet<string> IdleEvents = new(StringComparer.OrdinalIgnoreCase)
     {
-        "SQL*Net message from client", "SQL*Net message to client", "SQL*Net more data from client", "SQL*Net message from dblink",
-        "SQL*Net more data from dblink", "dispatcher timer", "dispatcher listen timer", "pipe get", "PL/SQL lock timer", "rdbms ipc message",
-        "smon timer", "pmon timer", "wait for unread message on broadcast channel", "jobq slave wait", "virtual circuit status",
-        "lock manager wait for remote message", "gcs remote message", "ges remote message", "DIAG idle wait", "PX Idle Wait",
-        "Space Manager: slave idle wait", "class slave wait", "EMON slave idle wait", "LNS ASYNC dest activity", "LogMiner: client waiting for transaction",
-        "ASM background timer", "GCR sleep", "heartbeat monitor sleep", "i/o slave wait", "Queue Monitor Wait", "watchdog main loop", "MRP redo arrival",
-        "Wait for shrink lock", "SGA: MMAN sleep for component shrink", "Streams AQ: qmn slave idle wait", "Streams AQ: qmn coordinator idle wait",
-        "Streams AQ: waiting for messages in the queue", "Streams AQ: waiting for time management or cleanup tasks", "parallel recovery slave idle wait",
-        "fbar timer", "VKTM Logical Idle Wait", "VKRM Idle", "PING", "SQL*Net break/reset to client-IGNORE"
+        "AQ Proxy Cleanup Wait", "client message", "DBRM Logical Idle Wait", "dispatcher listen timer", "EMON idle wait", "gcs for action",
+        "gopp msggopp msg", "knlqdeq", "KSV master wait", "LNS ASYNC dest activity", "lock manager wait for remote message",
+        "LogMiner: client waiting for transaction", "LogMiner: generic process sleep", "LogMiner: reader waiting for more redo",
+        "LogMiner: slave waiting for activate message", "LogMiner: waiting for processes to soft detach", "LogMiner: wakeup event for builder",
+        "LogMiner: wakeup event for preparer", "LogMiner: wakeup event for reader", "master wait", "Null event", "null event", "parallel query dequeue",
+        "parallel recovery slave wait for change", "PX Deq: Join ACK", "PX Deq: Par Recov Execute", "PX Deq: Signal ACK", "queue messages",
+        "Queue Monitor Shutdown Wait", "Queue Monitor Slave Wait", "Queue Monitor Wait", "recovery merger idle wait", "recovery receiver idle wait",
+        "recovery sender idle wait", "Recovery Server Comm SGA setup wait", "Recovery Server Servlet wait", "Recovery Server Surrogate wait",
+        "Recovery Server waiting for work", "Recovery Server waiting restore start", "slave wait", "SQL*Net message to client",
+        "SQL*Net more data from client", "STREAMS apply coord waiting for slave message", "STREAMS apply slave idle wait",
+        "STREAMS apply slave waiting for coord message", "Streams AQ: RAC qmn coordinator idle wait",
+        "STREAMS capture process filter callback wait for ruleset", "Streams capture: waiting for archive log", "STREAMS fetch slave waiting for txns",
+        "Streams fetch slave: waiting for txns", "STREAMS waiting for subscribers to catch up", "Streams: waiting for messages", "virtual circuit status",
+        "wait for activate message", "wakeup event for builder", "wakeup event for preparer", "wakeup event for reader", "wakeup time manager",
     };
+
+    private static readonly string[] TimeModelNames =
+    [
+        "connection management call elapsed time", "hard parse (sharing criteria) elapsed time", "hard parse (bind mismatch) elapsed time",
+        "failed parse (out of shared memory) elapsed time", "PL/SQL compilation elapsed time", "PL/SQL execution elapsed time", "inbound PL/SQL rpc elapsed time",
+        "RMAN cpu time (backup/restore)", "Java execution elapsed time",
+    ];
 
     private static readonly string[] IdlePrefixes = ["Streams AQ:", "PX Deq:", "PX Idle", "LNS ", "LGWR worker group idle", "wait for unread message"];
 
@@ -61,6 +76,8 @@ internal static partial class StatspackNormalizer
         var n = name.Trim();
         if (n.Length == 0) return false;
         if (IdleEvents.Contains(n)) return true;
+        if (WaitClasses.Of(n) is { } known) return known == "Idle";
+        // names of other releases
         if (IdlePrefixes.Any(p => n.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
             return !n.StartsWith("PX Deq Credit", StringComparison.OrdinalIgnoreCase);
         // Statspack truncates event names to 32 characters in the wait tables.
@@ -73,6 +90,7 @@ internal static partial class StatspackNormalizer
         var n = name.Trim().ToLowerInvariant();
         if (n is "db cpu" or "cpu time") return "";
         if (IsIdleEvent(name)) return "Idle";
+        if (WaitClasses.Of(name) is { } known) return known;
         if (n.StartsWith("gc ", StringComparison.Ordinal) || n.StartsWith("gcs ", StringComparison.Ordinal) || n.StartsWith("ges ", StringComparison.Ordinal)) return "Cluster";
         if (n is "log file sync") return "Commit";
         if (n.StartsWith("log file switch", StringComparison.Ordinal) || n.StartsWith("log buffer space", StringComparison.Ordinal) || n.StartsWith("free buffer waits", StringComparison.Ordinal) || n.StartsWith("write complete waits", StringComparison.Ordinal)
@@ -138,6 +156,18 @@ internal static partial class StatspackNormalizer
         if (info.Cpus is null && host?.DataRows.FirstOrDefault() is { Cells.Length: > 0 } h && h.Num("CPUs") is > 0 and var c) info.Cpus = (int)c;
         if (info.Cores is null && host?.DataRows.FirstOrDefault() is { Cells.Length: > 0 } h2 && h2.Num("Cores") is > 0 and var cr) info.Cores = (int)cr;
 
+        // the window, when the snapshot table is missing: the operating system section lists the time of each snapshot ("Tue 22 23:14:27")
+        if (info.ElapsedMinutes is null && report.Table("Operating System Statistics - Detail") is { Rows.Count: >= 2 } times && times.Col("Snap Time") is >= 0 and var at)
+        {
+            var stamps = times.Rows.Where(r => r.Length > at).Select(r => Regex.Match(r[at], @"(\d{1,2})\s+(\d{1,2}):(\d{2}):(\d{2})")).Where(m => m.Success)
+                .Select(m => new TimeSpan(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value), int.Parse(m.Groups[3].Value), int.Parse(m.Groups[4].Value))).ToList();
+            if (stamps.Count >= 2 && stamps[^1] > stamps[0]) // not across the end of a month
+            {
+                info.ElapsedMinutes = (stamps[^1] - stamps[0]).TotalMinutes;
+                report.ParseWarnings.Add("The snapshot table is missing; the length of the period was taken from the times in 'OS Statistics - detail'.");
+            }
+        }
+
         // DB time: the header line (11g+), else the time model, else estimated from the Top 5 events (CPU seconds / its share).
         var top = report.TableStartingWith("Top 5 Timed");
         if (info.DbTimeMinutes is null)
@@ -161,6 +191,7 @@ internal static partial class StatspackNormalizer
 
         MoveIdleFromTop(report, top);
         AddLoadProfileTimes(report, top, dbSec);
+        AddForegroundTop(report, top, dbSec);
         AddWaitClasses(report, top, dbSec);
         ExpandHistogramLabels(report);
         AddSqlTextList(report);
@@ -175,13 +206,33 @@ internal static partial class StatspackNormalizer
     private static void FixTable(AwrReport report, AwrTable t)
     {
         var key = Key(t.Title);
-        if (key == "time model statistics") Rename(t, "statistic", "Statistic Name");
+        if (key == "time model statistics")
+        {
+            Rename(t, "statistic", "Statistic Name");
+            Rename(t, "% db time", "% of DB Time");
+            // long names are cut off: "connection management call elapsed"
+            foreach (var r in t.Rows)
+                if (r.Length > 0 && r[0].Trim() is { Length: >= 20 } cut && TimeModelNames.FirstOrDefault(n => n.Length > cut.Length && n.StartsWith(cut, StringComparison.OrdinalIgnoreCase)) is { } full) r[0] = full;
+        }
+        else if (key == "pga memory advisory")
+        {
+            Rename(t, "pga aggr target est mb", "PGA Target Est (MB)");
+            Rename(t, "pga cache hit %", "Estd PGA Cache Hit %");
+        }
         else if (key == "load profile") FixLoadProfile(t);
         else if (key == "memory statistics") FixMemory(t);
         else if (key == "operating system statistics") Rename(t, "total", "Value");
         else if (key.StartsWith("segments by", StringComparison.Ordinal)) Rename(t, "pct total", "%Total");
         else if (key == "buffer pool statistics") { Rename(t, "buffers", "Number of Buffers"); Rename(t, "free buffer waits", "Free Buff Wait"); }
-        else if (key == "buffer pool advisory") { Rename(t, "phys read factr", "Est Phys Read Factor"); Rename(t, "size factr", "Size Factr"); }
+        else if (key == "buffer pool advisory") { Rename(t, "phys read factr", "Est Phys Read Factor"); Rename(t, "est phys read factr", "Est Phys Read Factor"); Rename(t, "size factr", "Size Factr"); }
+        else if (key == "latch activity") Rename(t, "latch", "Latch Name");
+        else if (key == "memory dynamic components") { Rename(t, "cache", "Component"); Rename(t, "end snap size m", "Current Size (MB)"); }
+        else if (key == "operating system statistics detail") Rename(t, "snapshot day time", "Snap Time");
+        else if (key == "instance activity stats")
+        {
+            foreach (var r in t.Rows)
+                if (r.Length > 0) r[0] = AwrTextParser.FullStatistic(r[0]);
+        }
         else if (key == "undo segment summary") Rename(t, "max tx concy", "Max Tx Concurrency");
         else if (key == "shared pool advisory") Rename(t, "time saved factr", "Est LC Time Saved Factr");
         else if (key == "pga aggr target stats" && t.HasColumn("PGA Cache Hit %") && t.Headers.Count <= 4) t.Title = "PGA Aggr Summary";
@@ -217,6 +268,8 @@ internal static partial class StatspackNormalizer
         Rename(t, "elapsd time s", "Elapsed Time (s)");
         Rename(t, "elapsd time", "Elapsed Time (s)");
         Rename(t, "elapsed time s", "Elapsed Time (s)");
+        Rename(t, "physical rds", "Physical Reads");
+        Rename(t, "rds per exec", "Reads per Exec");
         if (key == "sql ordered by elapsed time") { Rename(t, "elap per exec s", "Elapsed Time per Exec (s)"); Rename(t, "elapsed per exec s", "Elapsed Time per Exec (s)"); }
         Rename(t, "total parses", "% Total Parses");
         var idCol = t.Col("SQL Id");
@@ -259,6 +312,8 @@ internal static partial class StatspackNormalizer
         if (to >= 0 && Key(t.Headers[to]) == "timeouts") t.Headers[to] = "Timeouts";
 
         var ev = Math.Max(0, t.Col("Event"));
+        foreach (var r in t.Rows)
+            if (r.Length > ev) r[ev] = WaitClasses.FullName(r[ev]);
         var idle = t.Rows.Where(r => r.Length > ev && IsIdleEvent(r[ev])).ToList();
         if (idle.Count > 0)
         {
@@ -294,6 +349,29 @@ internal static partial class StatspackNormalizer
         if (idle.Count == 0) return;
         top.Rows.RemoveAll(idle.Contains);
         report.Tables.Add(NewTable("Top 5 Idle Events (excluded)", [.. top.Headers], idle));
+    }
+
+    /// <summary>
+    /// "%Total Call Time" of the Top 5 counts idle timers and background processes, so it is no share of the database time: a lock that took 96% of it can be
+    /// printed as 60%. The ranking that the analysis uses is calculated from the foreground waits and the time model instead; the printed one stays in the report.
+    /// </summary>
+    private static void AddForegroundTop(AwrReport report, AwrTable? printed, double? dbSec)
+    {
+        var fg = report.Table("Foreground Wait Events");
+        if (fg is null || dbSec is not > 0 || fg.Col("Total Wait Time (s)") is not (>= 0 and var time)) return;
+        var (ev, waits) = (Math.Max(0, fg.Col("Event")), fg.Col("Waits"));
+        // releases that print one list for all processes: what the background list repeats with the same number of waits is no foreground wait
+        var background = (report.Table("Background Wait Events")?.DataRows ?? []).Select(r => (r.Str("Event"), r.Str("Waits"))).ToHashSet();
+        var rows = fg.Rows.Where(r => r.Length > Math.Max(ev, time) && !background.Contains((r[ev], waits >= 0 ? r[waits] : "")))
+            .Select(r => (Name: r[ev], Waits: waits >= 0 ? r[waits] : "", Sec: NumberParser.Parse(r[time]) ?? 0))
+            .Where(r => r.Sec > 0).OrderByDescending(r => r.Sec).Take(10)
+            .Select(r => new[] { r.Name, r.Waits, F(r.Sec), NumberParser.Parse(r.Waits) is > 0 and var n ? F(r.Sec / n * 1000) : "", F(r.Sec / dbSec.Value * 100, "0.0"), WaitClassOf(r.Name) }).ToList();
+        var cpu = report.Table("Time Model Statistics")?.RowByLabel("DB CPU")?.NumAt(1) ?? printed?.RowByLabel("DB CPU")?.Num("Time (s)");
+        if (cpu is > 0) rows.Add(["DB CPU", "", F(cpu.Value), "", F(cpu.Value / dbSec.Value * 100, "0.0"), ""]);
+        if (rows.Count == 0) return;
+        rows = [.. rows.OrderByDescending(r => NumberParser.Parse(r[4]) ?? 0)];
+        if (printed is not null) printed.Title = "Top Timed Events as printed";
+        report.Tables.Add(NewTable("Top 5 Timed Foreground Events", ["Event", "Waits", "Time (s)", "Avg wait (ms)", "% DB time", "Wait Class"], rows));
     }
 
     private static void AddWaitClasses(AwrReport report, AwrTable? top, double? dbSec)

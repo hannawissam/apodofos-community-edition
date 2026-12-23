@@ -1,13 +1,23 @@
 # Apodofos Report Analyzer: release notes
 
-## 1.3.3 (2026-12-22)
+## 1.3.3 (2026-12-23)
 
-Corrections to findings and recommendations. No new features. Please update.
+Corrections to how reports are read and explained. No new features. Please update.
 
-### Corrected
-- **Oracle's own statements are not blamed on the application.** Oracle runs statements for itself, for example to look for undo space. When a report shows them running very often, they now get their own entry with the usual cause, instead of advice to change the application.
-- **The place to start is one that explains the waits.** When sessions wait for the same data block (`buffer busy waits`), a table or an index is named first only if the report shows that it accounts for these waits. Otherwise the finding starts with the kind of block that sessions waited for.
-- **Oracle's own objects are left alone.** Tables of the Oracle dictionary, objects without a name and objects with hardly any share are no longer suggested as a place to start.
+### Reading the reports
+- **Text reports of Oracle 19c are read completely.** AWR and ASH text reports lost rows when a section continued on the next page, when an entry was printed over several lines, or when the database had containers. The same report now gives the same result as text and as HTML.
+- **Statspack shares are right.** The share of database time is computed from the waits of user sessions. Idle waits are no longer listed as problems, and figures that the report contains are no longer called missing.
+- **Parameters of container databases are found.** 19c prints them under another title.
+- **Incomplete reports are called incomplete.** When Oracle hit an error while it wrote the report, the analysis says so, names the error and does not give a health score.
+
+### Findings and advice
+- **The advice follows the measured cause.** A row lock is answered with the blocking transaction, not with an index. A busy block is answered with the way rows are inserted. A statement that is cheap but runs millions of times is answered with fewer runs, not with a new plan.
+- **Oracle's own work is not blamed on the application.** This covers its internal statements, its automatic jobs and its own tables.
+- **Queues for the processor are named.** Oracle records no wait for them, so a report can look healthy while sessions queue. The finding now says so and tells where to look first.
+- **Slow waits are measured correctly.** With 19c reports, earlier versions could say that commits were slow when they were fast. Slow redo writes are blamed on the storage only when the processors were free.
+- **The right object is named.** For row locks this is the table where sessions really waited. When the report does not prove it, the finding says so.
+- **A quiet period gives no advice.** A large share of a few seconds, or of a handful of samples, proves nothing.
+- **The headline agrees with the findings.** One serious problem is enough to keep a report out of the healthy range.
 
 As before, the application only reads the report file that you open. It never connects to a database and makes no internet connection.
 

@@ -17,6 +17,10 @@ internal static partial class ReportIntegrity
     [GeneratedRegex(@"End\s+of\s+Report", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex EndMarker();
 
+    // SQL*Plus prints "ERROR at line n:" at the start of a line, then the ORA- message
+    [GeneratedRegex(@"^ERROR at line \d+:\s*\r?\n(?<e>ORA-\d{5}: [^\r\n]*)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex ScriptError();
+
     private static readonly string[] TimeFormats =
     [
         "dd-MMM-yy HH:mm:ss", "dd-MMM-yyyy HH:mm:ss", "d-MMM-yy HH:mm:ss", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "dd-MMM-yy HH:mm", "dd-MMM-yyyy HH:mm",
@@ -62,7 +66,19 @@ internal static partial class ReportIntegrity
     /// <summary>Called by the parsers with the raw report text: flags a missing end-of-report marker.</summary>
     public static void InspectRaw(AwrReport report, string? content)
     {
-        if (string.IsNullOrEmpty(content) || EndMarker().IsMatch(content)) return;
+        if (string.IsNullOrEmpty(content)) return;
+        if (ScriptError().Match(content) is { Success: true } error)
+        {
+            // the script that writes the report hit an error and went on: what it was computing is missing
+            report.Truncated = true;
+            report.TruncationReason = $"The report was not generated completely: Oracle stopped at '{error.Groups["e"].Value.Trim()}' while it was written. Header figures and whole sections can be missing. "
+                + (error.Groups["e"].Value.StartsWith("ORA-01476", StringComparison.Ordinal) && content.Contains("STATSPACK", StringComparison.OrdinalIgnoreCase)
+                    ? "Statspack divides by the number of connected sessions: this happens when no session was connected at one of the two snapshots. Choose two snapshots that were taken while the application was connected."
+                    : "Generate the report again before you rely on it.");
+            report.IntegrityWarnings.Add(report.TruncationReason);
+            return;
+        }
+        if (EndMarker().IsMatch(content)) return;
         var isAsh = report.Kind == ReportKind.Ash || content.Contains("ASH Report For", StringComparison.OrdinalIgnoreCase);
         var what = isAsh ? "ASH" : report.Kind == ReportKind.Statspack ? "Statspack" : "AWR";
         var msg = $"The 'End of Report' marker is missing: this {what} report looks truncated (cut off during copy, transfer or saving), so sections and totals may be incomplete.";

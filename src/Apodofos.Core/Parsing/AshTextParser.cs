@@ -24,12 +24,12 @@ public static partial class AshTextParser
     [
         "Top User Events", "Top Background Events", "Top Cluster Events", "Top Event P1/P2/P3 Values", "Top Service/Module",
         "Top Client IDs", "Top SQL Command Types", "Top Phases of Execution", "Top Remote Instances", "Top SQL with Top Events",
-        "Top SQL with Top Row Sources", "Top SQL using literals", "Top Parsing Module/Action", "Complete List of SQL Text",
+        "Top SQL with Top Row Sources", "Top SQL using literals", "Top Containers", "Top Parsing Module/Action", "Complete List of SQL Text",
         "Top PL/SQL Procedures", "Top Java Workload", "Top Call Types", "Top Sessions", "Top Blocking Sessions",
         "Top Sessions running PQs", "Top DB Objects", "Top DB Files", "Top Latches", "Activity Over Time"
     ];
 
-    [GeneratedRegex(@"^(?<t>\S.*?)\s{2,}DB/Inst:")]
+    [GeneratedRegex(@"^(?<t>\S.*?)\s*DB/Inst:")]
     private static partial Regex TitleWithInst();
 
     [GeneratedRegex(@"^\s*(?<k>Analysis Begin Time|Analysis End Time|Elapsed Time|Begin Data Source|End Data Source|Sample Count|Average Active Sessions|Avg\. Active Sessions? per CPU|Report Target)\s*:\s*(?<v>.*?)\s*$", RegexOptions.IgnoreCase)]
@@ -65,6 +65,7 @@ public static partial class AshTextParser
         {
             report.ParseWarnings.Add("ASH text report could not be fully parsed: " + ex.Message);
         }
+        AwrTextParser.CompleteEventNames(report);
         try { AshInfoExtractor.Populate(report); }
         catch (Exception ex) { report.ParseWarnings.Add("ASH header information could not be read: " + ex.Message); }
         report.SanitizedHtml = RenderHtml(lines, starts);
@@ -98,6 +99,7 @@ public static partial class AshTextParser
 
         // --- header zone: DB / CPU tables and the key: value block
         var headerLines = lines.Take(headerEnd).ToArray();
+        var lastRow = -1;
         for (var r = 0; r < headerLines.Length; r++)
         {
             if (!IsRuler(headerLines[r]) || r == 0 || headerLines[r - 1].Length == 0) continue;
@@ -107,7 +109,18 @@ public static partial class AshTextParser
             var headers = BuildHeaders(heads.Select(h => Tokens(headerLines[h])).ToList(), cols);
             var rows = new List<string[]>();
             for (var k = r + 1; k < headerLines.Length && headerLines[k].Length > 0 && !IsRuler(headerLines[k]); k++)
+            {
+                if (k + 1 < headerLines.Length && IsRuler(headerLines[k + 1])) break; // heading of columns that did not fit on the page
                 rows.Add(Slice(headerLines[k], cols));
+            }
+            if (rows.Count == 1 && drafts.Count > 0 && drafts[^1].Rows.Count == 1 && lastRow == r - 2)
+            {
+                drafts[^1].Headers.AddRange(BuildHeaders([Tokens(headerLines[r - 1])], cols));
+                drafts[^1].Rows[0] = [.. drafts[^1].Rows[0], .. rows[0]];
+                lastRow = r + 1;
+                continue;
+            }
+            lastRow = r + rows.Count;
             drafts.Add((heads.Count > 0 ? heads[0] : r, "", headers, rows));
         }
         var pairs = new List<string[]>();
@@ -174,6 +187,11 @@ public static partial class AshTextParser
 
     private static (int First, string Title, List<string> Headers, List<string[]> Rows)? ReadSection(string[] lines, int from, int to, string title, int titleLine)
     {
+        if (StackedSectionReader.Titles.Contains(title))
+            return StackedSectionReader.Read(lines, from, to) is { } stacked
+                ? (titleLine, title, stacked.Headers.Select(FullHeading).ToList(), stacked.Rows)
+                : null;
+
         // end at the closing dash line
         for (var k = from; k < to; k++)
             if (Footer().IsMatch(lines[k]) && !IsRulerLike(lines, k)) { to = k; break; }
@@ -237,8 +255,16 @@ public static partial class AshTextParser
         while (headers.Count < width) headers.Add("");
         for (var i = 0; i < rows.Count; i++)
             if (rows[i].Length < width) rows[i] = [.. rows[i], .. Enumerable.Repeat("", width - rows[i].Length)];
-        return (titleLine, title, headers, rows);
+        return (titleLine, title, headers.Select(FullHeading).ToList(), rows);
     }
+
+    /// <summary>Headings that the 80-column page shortens.</summary>
+    private static string FullHeading(string heading) => heading switch
+    {
+        "Avg Active" => "Avg Active Sessions",
+        "% Activ" => "% Activity",
+        _ => heading
+    };
 
     // ------------------------------------------------------------------------------------------------------ helpers
 

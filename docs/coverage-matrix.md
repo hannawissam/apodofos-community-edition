@@ -139,6 +139,7 @@ Consumer codes: **R** rule class (file under `Analysis/Rules/`), **C** chart id 
 | CPU and Memory Configuration | ASH |  | M:AshInfoExtractor | CPU count for sessions-vs-CPU checks |
 | Background Idle Wait Events | Statspack |  | X | Idle events are excluded from DB time by design |
 | Idle Wait Events | Statspack |  | X | Idle events are excluded from DB time by design |
+| Top Timed Events as printed | Statspack |  | X | The printed share counts idle and background time; the shares of the database time are calculated (Top 5 Timed Foreground Events) |
 | Top 5 Idle Events | Statspack |  | X | Idle events are excluded from DB time by design |
 | Top 5 Timed Foreground Events | Statspack |  | R:WaitEventRules, C:top-events |  |
 | Statspack Warnings | Statspack |  | R:StatspackRules |  |

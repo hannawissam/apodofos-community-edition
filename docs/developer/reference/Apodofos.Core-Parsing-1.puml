@@ -26,6 +26,7 @@ class AwrHtmlParser {
   static string Clean(string? raw)
 }
 class AwrInfoExtractor {
+  static void TidySessionIds(AwrReport report)
   static void Populate(AwrReport report)
 }
 class AwrFormatException {
@@ -34,6 +35,7 @@ class AwrReportLoader {
   static AwrReport LoadFile(string path)
   static AwrReport LoadContent(string content, string sourceName = "")
 }
+AshInfoExtractor --> AwrInfoExtractor
 AshReportLoader --> AshInfoExtractor
 AshReportLoader --> AshTextParser
 AshReportLoader --> AwrFormatException

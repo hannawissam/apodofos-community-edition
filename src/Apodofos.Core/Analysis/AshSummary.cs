@@ -14,14 +14,14 @@ internal static class AshSummary
     public static HealthSummary BuildHealth(AnalysisContext ctx, List<Finding> findings)
     {
         var counts = Enum.GetValues<Severity>().ToDictionary(s => s.ToString(), s => findings.Count(f => f.Severity == s));
-        var score = Math.Clamp(100 - findings.Sum(f => f.Severity switch { Severity.Critical => 25, Severity.High => 10, Severity.Medium => 4, Severity.Low => 1, _ => 0 }), 0, 100);
+        var score = AnalysisEngine.Score(findings);
         var grade = score switch { >= 90 => "A", >= 75 => "B", >= 60 => "C", >= 40 => "D", _ => "F" };
         var actionable = findings.Where(f => f.Severity <= Severity.Low).ToList();
         var headline = score switch
         {
             >= 90 => "Nothing alarming in the sampled activity of this period.",
             >= 75 => "The sampled activity shows a few things worth improving.",
-            >= 60 => "The sampled activity shows several performance problems worth fixing.",
+            >= 60 => "The sampled activity shows performance problems worth fixing.",
             >= 40 => "The sampled activity shows significant performance problems.",
             _ => "The sampled activity shows serious performance problems that need urgent attention."
         };

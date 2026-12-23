@@ -48,7 +48,7 @@ public sealed class AshEventRules : IRule
             var sess = r.Val("Avg Active Sessions") ?? Sessions(ctx, pct);
             ctx.Add(new Finding
             {
-                Severity = Sev(ctx, pct),
+                Severity = Sev(ctx, pct, latencyEvidence: cls.Equals("Application", StringComparison.OrdinalIgnoreCase)),
                 Category = "Wait events",
                 Impact = pct,
                 Title = $"'{ev}' held back sessions in {Pc(pct)} of sampled activity",
@@ -56,7 +56,8 @@ public sealed class AshEventRules : IRule
                 WhyItMatters = k?.Why ?? "Time spent waiting is time a user or job is not getting work done; the biggest wait is where tuning pays off first.",
                 Technical = (k?.Technical ?? $"Event class {cls}. {clsAdvice}") + $" In this window the event accounted for {N(sess, 2)} average active sessions ({Pc(pct)} of samples).",
                 Evidence = [new("Event", ev, cls), new("Share of sampled activity", P(pct)), new("Average active sessions", N(sess, 2))],
-                Recommendations = [.. AshActions(k?.Actions, clsAdvice), "Use the SQL below, then the Top SQL and Top Sessions sections, to see who was waiting."],
+                Recommendations = [.. AshActions(k?.Actions, ev.EndsWith(" temp", StringComparison.OrdinalIgnoreCase)
+                    ? "Sorts or joins did not fit in memory: check whether PGA_AGGREGATE_TARGET can be larger (V$PGA_TARGET_ADVICE), provided the server has the memory." : clsAdvice), "Use the SQL below, then the Top SQL and Top Sessions sections, to see who was waiting."],
                 Sql = [ByEvent(ctx, ev)],
                 Docs = [.. (k?.Docs ?? [D.WaitEvents]), D.Transient],
                 SourceViews = ["V$ACTIVE_SESSION_HISTORY"],
@@ -76,12 +77,16 @@ public sealed class AshEventRules : IRule
             .Select(g => (Class: g.Key, Pct: g.Sum(Pct), Events: g.OrderByDescending(Pct).Take(3).Select(x => $"{x.Str("Event")} ({N(Pct(x), 1)}%)").ToList()))
             .ToDictionary(x => x.Class, StringComparer.OrdinalIgnoreCase);
 
+        var hardParse = T(ctx, "Top Phases of Execution")?.DataRows.Where(r => r.Str("Phase of Execution").Equals("Hard Parse", StringComparison.OrdinalIgnoreCase)).Sum(r => r.Val("% Activity") ?? 0) ?? 0;
+        bool Among(string name, string pattern) => t.DataRows.Any(r => r.Str("Event Class", "Wait Class").Equals(name, StringComparison.OrdinalIgnoreCase) && Pct(r) >= 1
+            && Regex.IsMatch(r.Str("Event"), pattern, RegexOptions.IgnoreCase));
+
         void Class(string name, double min, Severity cap, string title, string plain, string why, string technical, string[] recs, SqlSnippet[]? sql = null)
         {
             if (!by.TryGetValue(name, out var c) || c.Pct < min) return;
             ctx.Add(new Finding
             {
-                Severity = Sev(ctx, c.Pct, cap),
+                Severity = Sev(ctx, c.Pct, cap, latencyEvidence: name == "Application"),
                 Category = "Wait events",
                 Impact = c.Pct,
                 Title = title.Replace("{p}", Pc(c.Pct)),
@@ -108,7 +113,11 @@ public sealed class AshEventRules : IRule
             "Sessions were competing for the same internal resources (the same data blocks, memory structures or SQL parsing locks) rather than for CPU or disk.",
             "Contention does not go away with bigger hardware: more CPUs usually make it worse, and it limits how many users the system can serve at once.",
             "Concurrency class: buffer busy waits, latch/mutex waits, library cache and cursor pin waits. Use P1/P2/P3 and Top DB Objects to find the hot block or structure.",
-            ["Identify the hot object or latch in Top DB Objects / Top Latches.", "Reduce hard parsing and literal SQL; consider hash partitioning or reverse key indexes for hot blocks."]);
+            [
+                "Identify the hot object or latch in Top DB Objects / Top Latches.",
+                .. Among("Concurrency", @"^(library cache|cursor|latch: shared pool|latch: row cache|row cache)") && hardParse >= 5 ? new[] { "Reduce hard parsing and literal SQL: part of these waits is for the shared pool." } : [],
+                .. Among("Concurrency", @"^(buffer busy|enq: TX - index|read by other)") ? new[] { "For the hot blocks consider hash partitioning or a reverse-key index, and a larger sequence cache." } : []
+            ]);
         Class("Configuration", 5, Severity.Medium, "Configuration-related waits took {p} of sampled activity",
             "Sessions waited because of sizing choices such as redo log size, sequence caches or free space handling.",
             "These waits come from settings that can usually be changed cheaply once identified.",
@@ -183,8 +192,9 @@ public sealed class AshEventRules : IRule
     private static string EnqueueMeaning(string type, int mode) => (type, mode) switch
     {
         ("TX", 6) => "row lock: another transaction holds the same row (application locking)",
-        ("TX", 4) => "share mode: usually a shortage of ITL slots, a duplicate key being inserted by two sessions, or a bitmap index conflict",
-        ("TM", 3 or 5) => "table lock from DML or an unindexed foreign key",
+        ("TX", 4) => "share mode: an index block that is being split, a duplicate key being entered by two sessions, a bitmap index entry, or no free transaction entry (ITL) in the block",
+        ("TM", 4 or 5) => "share lock on a whole table, typical of a change to a parent table whose child table has no index on the foreign key",
+        ("TM", 3) => "table lock that every insert, update and delete takes",
         ("TM", 6) => "exclusive table lock (DDL or LOCK TABLE) against running DML",
         ("HW", _) => "high-water mark extension of a segment (space allocation)",
         ("SQ", _) => "sequence number cache exhausted",
@@ -225,7 +235,11 @@ public sealed class AshEventRules : IRule
             {
                 var (type, mode) = DecodeEnqueue(p1);
                 note = $"{type} lock, mode {mode}: {EnqueueMeaning(type, mode)}";
-                if (type == "TX" && mode == 4) recs.Add("Lock mode 4 on TX points to ITL shortage or duplicate-key inserts: raise INITRANS/PCTFREE on the hot segment or check unique-key races.");
+                // mode 4 has a different cause for each TX event: a block split in an index, no free transaction entry, or the same key entered twice
+                if (type == "TX" && mode == 4)
+                    recs.Add(ev.Contains("index", StringComparison.OrdinalIgnoreCase) ? "TX in mode 4 on 'index contention' is the wait for the split of an index block: many sessions insert at the same end of an index (see the finding on that wait)."
+                        : ev.Contains("ITL", StringComparison.OrdinalIgnoreCase) ? "TX in mode 4 on 'allocate ITL entry' means that a block has no room for another transaction: raise INITRANS on the hot segment."
+                        : "TX in mode 4 on 'row lock contention' usually means that two sessions enter the same unique or primary key value, or that they change rows covered by the same bitmap index entry.");
                 if (type == "TM") recs.Add("TM locks usually mean foreign key columns without an index: create an index on the child table's FK columns.");
             }
             else if (ev.Contains("cursor: pin", StringComparison.OrdinalIgnoreCase) && vals.Count > 0)

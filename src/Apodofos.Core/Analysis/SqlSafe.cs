@@ -12,6 +12,10 @@ namespace Apodofos.Core.Analysis;
 /// </summary>
 public static partial class SqlSafe
 {
+    /// <summary>A placeholder and the two dots after it (SQL*Plus needs both); a comment needs one.</summary>
+    [GeneratedRegex(@"(&\w+)\.\.")]
+    private static partial Regex NameDots();
+
     // an unquoted Oracle identifier: a letter, then letters, digits, _ $ #
     [GeneratedRegex(@"\A\p{L}[\p{L}\p{M}\p{Nd}_$#]{0,127}\z", RegexOptions.CultureInvariant)]
     private static partial Regex IdentifierPattern();
@@ -33,7 +37,7 @@ public static partial class SqlSafe
             var line = lines[i];
             var at = CommentStart(line);
             if (at < 0) continue;
-            var comment = line[at..].Replace("&", "", StringComparison.Ordinal);
+            var comment = NameDots().Replace(line[at..], "$1.").Replace("&", "", StringComparison.Ordinal);
             var statement = line[..at].TrimEnd();
             lines[i] = statement.EndsWith(';') ? statement + "\n" + line[..(line.Length - line.TrimStart().Length)] + comment : line[..at] + comment;
         }

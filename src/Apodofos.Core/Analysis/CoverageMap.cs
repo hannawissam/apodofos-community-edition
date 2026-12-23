@@ -119,6 +119,7 @@ public static class CoverageMap
         Shared Servers|A|0|X|Shared server (MTS) statistics; rare in modern installations
         init.ora Parameters|AS|1|R:ConfigurationRules,S:InitParameters|
         init.ora Multi-Valued Parameters|A|0|X|Multi-valued parameter list (exclusion lists, event settings)
+        Parameters modified by this container|A|0|R:ConfigurationRules,S:ParameterTable|the init.ora Parameters of a container database (19c)
         Parameters modified by|A|0|X|PDB parameter overrides; supplement of init.ora Parameters
         Multi-Valued Parameters modified by|A|0|X|PDB parameter overrides; supplement of init.ora Parameters
         Modified Parameters|A|0|X|Some 19c reports list only the changed parameters here instead of the full init.ora Parameters table
@@ -153,6 +154,7 @@ public static class CoverageMap
         CPU and Memory Configuration|H|0|M:AshInfoExtractor|CPU count for sessions-vs-CPU checks
         Background Idle Wait Events|S|0|X|Idle events are excluded from DB time by design
         Idle Wait Events|S|0|X|Idle events are excluded from DB time by design
+        Top Timed Events as printed|S|0|X|The printed share counts idle and background time; the shares of the database time are calculated (Top 5 Timed Foreground Events)
         Top 5 Idle Events|S|0|X|Idle events are excluded from DB time by design
         Top 5 Timed Foreground Events|S|0|R:WaitEventRules,C:top-events|
         Statspack Warnings|S|0|R:StatspackRules|
@@ -210,7 +212,7 @@ public static class CoverageMap
             ("Foreground Wait Events", ["Foreground Wait Events"]),
             ("SQL ordered by Elapsed Time", ["SQL ordered by Elapsed Time"]),
             ("Host CPU", ["Host CPU"]),
-            ("init.ora Parameters", ["init.ora Parameters"])
+            ("init.ora Parameters", ["init.ora Parameters", "Parameters modified by this container"])
         ]
     };
 }

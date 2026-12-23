@@ -35,6 +35,9 @@ public sealed class StatspackSnapshotRules : IRule
         var sqlTables = r.Tables.Where(t => t.TitleStartsWith("SQL ordered by") && t.Rows.Count > 0).ToList();
         var light = SeverityMath.LightLoad(ctx);
 
+        // segment statistics are stored at level 7 only
+        var levelProven = r.Tables.Any(t => t.TitleStartsWith("Segments by") && t.Rows.Count > 0);
+
         // 1. No SQL sections at all: snapshot level below 5 (or a report generated without them).
         if (capture == null && sqlTables.Count == 0)
         {
@@ -42,12 +45,16 @@ public sealed class StatspackSnapshotRules : IRule
             {
                 Severity = light ? Severity.Low : Severity.Medium,
                 Category = "Statspack",
-                Title = "This Statspack report has no SQL sections: the snapshots were taken at a level that does not store SQL",
-                Plain = "The report shows the totals (waits, load, memory) but not which SQL statements caused them. Statspack only stores SQL when the snapshot level is 5 or higher, and these snapshots were taken at a lower level.",
+                Title = levelProven ? "This Statspack report has no SQL sections" : "This Statspack report has no SQL sections: were the snapshots taken at a level that does not store SQL?",
+                Plain = "The report shows the totals (waits, load, memory) but not which SQL statements caused them. "
+                        + (levelProven ? "The snapshots were taken at level 7, which stores SQL, so the level is not the reason. Either the report was not generated completely, or no statement was above the thresholds for storing it."
+                                       : "Statspack only stores SQL when the snapshot level is 5 or higher; a lower level is the usual reason."),
                 WhyItMatters = "Most performance problems end in a handful of SQL statements. Without them the analysis can say what the database is waiting for, but not who is responsible, so fixes are guesswork.",
                 Technical = "None of the 'SQL ordered by ...' sections (STATS$SQL_SUMMARY, STATS$SQLTEXT) is present. Snapshot level 0 stores general statistics only, level 5 adds SQL statements above the thresholds, level 6 adds SQL plans and level 7 adds segment statistics.",
                 Evidence = [new("SQL sections found", "none"), new("Elapsed time analysed", Dur(ctx.ElapsedSec))],
-                Recommendations =
+                Recommendations = levelProven
+                    ? ["Generate the report again with spreport.sql and check that it runs without an ORA- error.", "If the sections are still missing, lower the thresholds for storing SQL (i_buffer_gets_th, i_disk_reads_th, i_executions_th) and compare the next report."]
+                    :
                 [
                     "Take snapshots at level 5 or better level 7 (STATSPACK.SNAP with i_snap_level), and make that the default with MODIFY_STATSPACK_PARAMETER.",
                     "Re-run the workload (or wait for the next busy period), then generate a new report with spreport.sql between two level 7 snapshots.",
@@ -57,6 +64,31 @@ public sealed class StatspackSnapshotRules : IRule
                 Docs = [D.StatspackGuide],
                 SourceViews = ["STATS$SNAPSHOT", "STATS$SQL_SUMMARY"],
                 TableRefs = []
+            });
+        }
+
+        // 1b. SQL sections are there, but none that shows who used the time: nothing in the report says which statements caused the load.
+        var byTime = sqlTables.Any(t => new[] { "Elapsed", "CPU", "Gets" }.Any(w => t.Title.Contains(w, StringComparison.OrdinalIgnoreCase)));
+        if (sqlTables.Count > 0 && !byTime && !light)
+        {
+            ctx.Add(new Finding
+            {
+                Severity = Severity.Medium,
+                Category = "Statspack",
+                Title = "The report does not show which SQL statements used the time",
+                Plain = $"The database was busy ({N(ctx.Aas, 1)} sessions active on average), but none of the statements that Statspack stored used a noticeable part of that time. The statements behind the load are missing from this report.",
+                WhyItMatters = "Without them the analysis can say how busy the database was and what it waited for, but not who is responsible.",
+                Technical = "The sections 'SQL ordered by Elapsed time', 'CPU' and 'Gets' are absent although other SQL sections are printed. In a multitenant database this happens when the snapshots are taken in CDB$ROOT: Oracle supports Statspack in a pluggable database only (file spdoc.txt, multitenant database support).",
+                Evidence = [new("Average active sessions", N(ctx.Aas, 1)), new("SQL sections found", string.Join(", ", sqlTables.Select(t => t.Title).Distinct().Take(6)))],
+                Recommendations =
+                [
+                    "If this is a multitenant database (12c or later), install Statspack in the pluggable database that holds the application, and take the snapshots and the report there.",
+                    "Otherwise lower the thresholds for storing SQL (i_buffer_gets_th, i_disk_reads_th, i_executions_th) and compare the next report."
+                ],
+                Sql = [new("Is this a multitenant database, and where am I connected?", "SELECT name, cdb FROM v$database;\nSELECT SYS_CONTEXT('USERENV', 'CON_NAME') AS container FROM dual;")],
+                Docs = [D.StatspackGuide],
+                SourceViews = ["STATS$SQL_SUMMARY"],
+                TableRefs = sqlTables.Take(2).Select(t => t.Id).ToList()
             });
         }
 
@@ -81,7 +113,9 @@ public sealed class StatspackSnapshotRules : IRule
                     Evidence = [new("Section", worst.Section), new("Captured SQL", P(worst.Pct, 0))],
                     Recommendations =
                     [
-                        "Check for statements that differ only in literals (the Parse Calls and Hard Parses figures in the Load Profile point at this).",
+                        ctx.LoadPerSec("Hard parses (SQL)", "Hard parses") is >= 10
+                            ? "Check for statements that differ only in literals: the number of hard parses in the Load Profile points at this."
+                            : "In a multitenant database (12c or later) make sure that Statspack is installed in the pluggable database of the application: installed in the root it does not store the statements of the other containers.",
                         "If the workload is a few heavy statements, lower the thresholds (i_buffer_gets_th, i_disk_reads_th, i_executions_th) so more of them are stored, and compare the next report.",
                         "Take snapshots more often (every 15 to 30 minutes) so statements are captured before they age out of the shared pool."
                     ],
@@ -235,7 +269,9 @@ private static void LegacyLatch(AnalysisContext ctx, AwrTable fg)
         var pct = Pct(fg, "latch free");
         if (pct < 2) return;
         var sleeps = ctx.Report.Table("Latch Sleep Breakdown");
-        var top = sleeps?.DataRows.OrderByDescending(r => r.Num("Sleeps") ?? 0).Take(3).Where(r => (r.Num("Sleeps") ?? 0) > 0).ToList() ?? [];
+        // when the report lists a latch under a wait event of its own ("latch: shared pool"), it is not counted here: 'latch free' is what remains
+        var named = fg.DataRows.Any(r => r.Str("Event").StartsWith("latch: ", StringComparison.OrdinalIgnoreCase));
+        var top = sleeps?.DataRows.Where(r => !fg.DataRows.Any(e => e.Str("Event").Equals("latch: " + r.Str("Latch Name"), StringComparison.OrdinalIgnoreCase))).OrderByDescending(r => r.Num("Sleeps") ?? 0).Take(3).Where(r => (r.Num("Sleeps") ?? 0) > 0).ToList() ?? [];
         var names = top.Select(r => r.Str("Latch Name")).ToList();
         var finding = new Finding
         {
@@ -243,14 +279,17 @@ private static void LegacyLatch(AnalysisContext ctx, AwrTable fg)
             Category = "Statspack",
             Impact = pct,
             Title = $"'latch free' took {P(pct)} of database time" + (names.Count > 0 ? $", mostly the '{names[0]}' latch" : ""),
-            Plain = "Sessions queued for an internal memory lock (a latch) that protects a shared structure. Releases before Oracle 10g do not say which latch in the wait event name; the 'Latch Sleep Breakdown' section does.",
+            Plain = "Sessions queued for an internal memory lock (a latch) that protects a shared structure. " + (named
+                ? "This wait stands for all latches that have no wait event of their own; the 'Latch Sleep Breakdown' section shows which of them made sessions sleep."
+                : "Releases before Oracle 10g do not say which latch in the wait event name; the 'Latch Sleep Breakdown' section does."),
             WhyItMatters = "Latch queues grow quickly under load: the more sessions wait, the more CPU they burn spinning, and response time degrades faster than the load increases.",
-            Technical = "Wait event 'latch free' (the pre-10g name; 10g and later report 'latch: <name>'). Rank the latches by sleeps in 'Latch Sleep Breakdown' (V$LATCH) and use 'Latch Miss Sources' for the code path. Typical culprits: cache buffers chains (hot blocks, excessive logical reads), shared pool and library cache (hard parsing, no bind variables), redo allocation (very small commits).",
+            Technical = "Wait event 'latch free' (before 10g the wait for every latch; 10g and later report the common ones as 'latch: <name>'). Rank the latches by sleeps in 'Latch Sleep Breakdown' (V$LATCH) and use 'Latch Miss Sources' for the code path. Typical culprits: cache buffers chains (hot blocks, excessive logical reads), shared pool and library cache (hard parsing, no bind variables), redo allocation (very small commits).",
             Evidence = top.Select(r => new Evidence("Latch " + r.Str("Latch Name"), N(r.Num("Sleeps")) + " sleeps", $"{N(r.Num("Misses"))} misses of {N(r.Num("Get Requests"))} requests")).Prepend(new Evidence("Share of database time", P(pct))).ToList(),
             Recommendations =
             [
                 names.Count > 0 && names[0].Contains("cache buffers chains", StringComparison.OrdinalIgnoreCase) ? "Reduce logical reads of the hottest statements ('SQL ordered by Gets'); hot index root/leaf blocks and small, frequently scanned tables are typical." :
                 names.Count > 0 && (names[0].Contains("shared pool", StringComparison.OrdinalIgnoreCase) || names[0].Contains("library cache", StringComparison.OrdinalIgnoreCase)) ? "Use bind variables and avoid hard parsing (see the parse findings); consider CURSOR_SHARING=FORCE as a stop-gap." :
+                names.Count > 0 && names[0].Contains("resmgr", StringComparison.OrdinalIgnoreCase) ? "Resource Manager is busy distributing the processors: more sessions want one than may run. Reduce the CPU work or the number of sessions that work at the same time." :
                 "Find which latch dominates in 'Latch Sleep Breakdown' and attack the workload that drives it (logical reads, parsing, commits).",
                 "Compare 'Latch Hit %' in the Instance Efficiency section and the sleeps per miss; many sleeps per miss means long holders, not just frequent requests."
             ],
@@ -280,7 +319,7 @@ private static void LegacyLatch(AnalysisContext ctx, AwrTable fg)
     private static void LegacyBufferBusy(AnalysisContext ctx, AwrTable fg)
     {
         var pct = Pct(fg, "buffer busy waits");
-        if (pct < 2) return;
+        if (pct < 2 || RuleHelpers.BufferClassesCover(ctx) is < 0.1) return; // block classes of other waits say nothing about these
         var ws = ctx.Report.Table("Buffer Wait Statistics");
         var top = ws?.DataRows.OrderByDescending(r => r.Num("Total Wait Time (s)", "Waits") ?? 0).FirstOrDefault();
         var cls = top?.Label ?? "";
