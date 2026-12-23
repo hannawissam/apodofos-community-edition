@@ -13,18 +13,8 @@ internal static class AshSummary
 {
     public static HealthSummary BuildHealth(AnalysisContext ctx, List<Finding> findings)
     {
-        var counts = Enum.GetValues<Severity>().ToDictionary(s => s.ToString(), s => findings.Count(f => f.Severity == s));
-        var score = AnalysisEngine.Score(findings);
-        var grade = score switch { >= 90 => "A", >= 75 => "B", >= 60 => "C", >= 40 => "D", _ => "F" };
-        var actionable = findings.Where(f => f.Severity <= Severity.Low).ToList();
-        var headline = score switch
-        {
-            >= 90 => "Nothing alarming in the sampled activity of this period.",
-            >= 75 => "The sampled activity shows a few things worth improving.",
-            >= 60 => "The sampled activity shows performance problems worth fixing.",
-            >= 40 => "The sampled activity shows significant performance problems.",
-            _ => "The sampled activity shows serious performance problems that need urgent attention."
-        };
+        var counts = Enum.GetValues<Severity>().ToDictionary(s => s, s => findings.Count(f => f.Severity == s));
+        var issues = findings.Count(f => f.Severity <= Severity.Low);
         var i = ctx.Info;
         var paras = new List<string>
         {
@@ -35,11 +25,10 @@ internal static class AshSummary
             paras.Add(ctx.ActiveSessionsSentence("sessions"));
         var mix = findings.FirstOrDefault(f => f.Title.StartsWith("Active session time was mostly", StringComparison.Ordinal) || f.Title.Contains("shared the time"));
         if (mix != null) paras.Add(mix.Plain);
-        paras.Add(actionable.Count == 0
+        paras.Add(issues == 0
             ? "No issues requiring action were found. ASH covers only the sampled window, so problems outside it are not visible here."
-            : $"We found {actionable.Count} issue(s) to address: {counts["Critical"]} critical, {counts["High"]} high, {counts["Medium"]} medium and {counts["Low"]} low priority.");
-        if (actionable.FirstOrDefault() is { } top) paras.Add($"The biggest opportunity: {top.Title}.");
-        return new HealthSummary { Score = score, Grade = grade, Headline = headline, Paragraphs = paras, Counts = counts };
+            : $"We found {issues} issue(s) to address: {counts[Severity.Critical]} critical, {counts[Severity.High]} high, {counts[Severity.Medium]} medium and {counts[Severity.Low]} low priority.");
+        return Verdict.Build(ctx, findings, paras);
     }
 
     public static List<Kpi> BuildKpis(AnalysisContext ctx)

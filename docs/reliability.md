@@ -17,6 +17,7 @@ finding carries a `confidence` (`High | Medium | Low`) with a plain reason.
 | Header inconsistencies: begin/end span vs Elapsed, release that never existed (e.g. 12.3), end snapshot not after begin, implausible year | Fair (Poor with 2+) | warnings |
 | Impossible values (a share above 100% in a table where that cannot be true) | Poor | the cells are blanked before any rule reads them, text that would print them is rewritten, findings resting on them are capped at Info, alert shown, health not reliable |
 | Number format could not be determined | Poor | alert, no finding is rated worse than Low, health not reliable |
+| Busy database, no serious problem proven, and the report does not show which statements used most of the time (no SQL list by elapsed time or CPU; in Statspack also when the list covers less than half) | Fair | alert, health not reliable; a problem that the report proves keeps its grade |
 | Failed cross-checks (DB time vs time model, Load Profile vs AAS, wait-class sum of the *foreground* table, DB CPU vs CPU count) | Fair / Poor | confidence lowered on share-based findings |
 
 ASH reports add: fewer than 100 samples (Poor), under 1000 (Fair); ASH severity is also capped when average active sessions are below the CPU
@@ -24,6 +25,13 @@ count and no latency evidence exists (ASH has no average wait times): below half
 
 The health score of an unreliable report is not a grade: the UI shows "NOT RELIABLE" and the CLI prints `Health: not reliable (...)`.
 The "older than 19c" note is Info and is not counted in issue totals or the score.
+
+## The grade and the measured share
+
+The score is 100 minus a weight per finding, and one High or Critical finding rules out a good grade. The severity alone is not enough: in ASH it
+stays at Medium while nothing proves that users waited, even when one cause took nearly all of the activity. So the largest share of time that a finding
+of Medium or worse proves limits the grade as well, on the scale that also rates the findings: from 40% no A or B, from 25% no A. Findings with low
+confidence, shares of something other than time, and periods with little work (under one active session on average, or under two minutes of DB time) do not limit it.
 
 ## Number formats
 

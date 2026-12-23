@@ -39,7 +39,6 @@ class AnalysisEngine {
   static string Version
   static IReadOnlyList<IRule> DiscoverRules()
   static AnalysisResult Analyze(AwrReport report)
-  static int Score(List<Finding> findings)
 }
 class ReportMeta {
   string SourceFile

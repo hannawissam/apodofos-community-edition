@@ -118,6 +118,7 @@ public static class AnalysisEngine
             Warnings = warnings
         };
         ActionPlanBuilder.Settle(result); // plan, explanation and confidence follow the findings as they are now
+        Verdict.NameTheStart(ctx, result);
         return result;
     }
 
@@ -128,7 +129,7 @@ public static class AnalysisEngine
         f.Sql = f.Sql.Select(s => s with { Title = SqlSafe.OneLine(s.Title), Caution = s.Caution is null ? null : SqlSafe.OneLine(s.Caution) }).ToList();
     }
 
-    /// <summary>A score from a 3-minute window, a truncated file or misread numbers is shown as "not reliable", never as a grade.</summary>
+    /// <summary>A score from a 3-minute window, a truncated file, misread numbers or a report without its main statements is shown as "not reliable", never as a grade.</summary>
     private static void ApplyReliability(HealthSummary health, DataQualityReport quality)
     {
         if (string.IsNullOrEmpty(quality.HealthNote)) return;
@@ -169,34 +170,10 @@ public static class AnalysisEngine
         NumberFormat = r.NumberFormatNote
     };
 
-    /// <summary>
-    /// 100 minus the weight of every finding. One serious problem is enough to make a database unhealthy, however well the rest
-    /// works: a critical finding keeps the score below 60, a high one below 75, so the headline never contradicts the findings.
-    /// </summary>
-    internal static int Score(List<Finding> findings)
-    {
-        var score = 100 - findings.Sum(f => f.Severity switch { Severity.Critical => 25, Severity.High => 10, Severity.Medium => 4, Severity.Low => 1, _ => 0 });
-        var limit = findings.Any(f => f.Severity == Severity.Critical) ? 59 : findings.Any(f => f.Severity == Severity.High) ? 74 : 100;
-        return Math.Clamp(score, 0, limit);
-    }
-
     private static HealthSummary BuildHealth(AnalysisContext ctx, List<Finding> findings)
     {
-        var counts = Enum.GetValues<Severity>().ToDictionary(s => s.ToString(), s => findings.Count(f => f.Severity == s));
-        var score = Score(findings);
-        var grade = score switch { >= 90 => "A", >= 75 => "B", >= 60 => "C", >= 40 => "D", _ => "F" };
-        var actionable = findings.Where(f => f.Severity <= Severity.Low).ToList();
-        var top = actionable.FirstOrDefault();
-
-        var headline = score switch
-        {
-            >= 90 => "The database looks healthy in this period.",
-            >= 75 => "The database is in reasonable shape, with a few things worth improving.",
-            >= 60 => "The database shows performance problems that are worth fixing.",
-            >= 40 => "The database has significant performance problems.",
-            _ => "The database has serious performance problems that need urgent attention."
-        };
-
+        var counts = Enum.GetValues<Severity>().ToDictionary(s => s, s => findings.Count(f => f.Severity == s));
+        var issues = findings.Count(f => f.Severity <= Severity.Low);
         var paras = new List<string>();
         var i = ctx.Info;
         paras.Add($"This {(ctx.Report.Kind == ReportKind.Statspack ? "Statspack report" : "report")} covers {Dur(ctx.ElapsedSec)} of activity on database {i.DbName} (Oracle {i.Release}) on host {i.HostName}, from {i.BeginSnapTime} to {i.EndSnapTime}.");
@@ -204,12 +181,10 @@ public static class AnalysisEngine
             paras.Add(ctx.ActiveSessionsSentence("user sessions"));
         var timeFinding = findings.FirstOrDefault(f => f.Title == "Where the database time went");
         if (timeFinding != null) paras.Add(timeFinding.Plain);
-        paras.Add(actionable.Count == 0
+        paras.Add(issues == 0
             ? "No issues requiring action were found."
-            : $"We found {actionable.Count} issue(s) to address: {counts["Critical"]} critical, {counts["High"]} high, {counts["Medium"]} medium and {counts["Low"]} low priority.");
-        if (top != null) paras.Add($"The biggest opportunity: {top.Title}.");
-
-        return new HealthSummary { Score = score, Grade = grade, Headline = headline, Paragraphs = paras, Counts = counts };
+            : $"We found {issues} issue(s) to address: {counts[Severity.Critical]} critical, {counts[Severity.High]} high, {counts[Severity.Medium]} medium and {counts[Severity.Low]} low priority.");
+        return Verdict.Build(ctx, findings, paras);
     }
 
     private static List<Kpi> BuildKpis(AnalysisContext ctx)

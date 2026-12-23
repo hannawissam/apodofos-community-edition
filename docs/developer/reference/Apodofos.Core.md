@@ -83,7 +83,6 @@ Runs every IRule in this assembly (discovered by reflection, so new rule classes
 - `static string Version` — The version this assembly was built with (Directory.Build.props), without build metadata. Printed on reports, so there is no made-up fallback: empty when it cannot be read.
 - `static IReadOnlyList<IRule> DiscoverRules()`
 - `static AnalysisResult Analyze(AwrReport report)`
-- `static int Score(List<Finding> findings)` — 100 minus the weight of every finding. One serious problem is enough to make a database unhealthy, however well the rest works: a critical finding keeps the score below 60, a high one below 75, so the headline never contradicts the findings.
 
 ## ActionItem
 
@@ -819,6 +818,20 @@ Report files are untrusted input, and the generated SQL is meant to be copied in
 The shared rules were written for AWR and emit DBA_HIST_* queries, ASH snippets and AWR wording. For a Statspack report this adapter (run once after the rules) swaps in the PERFSTAT.STATS$* equivalents, drops ASH-only snippets with an explanatory note, maps the source-view names and replaces AWR wording, so a Statspack user is never told to query views they do not have.
 
 - `static void Adapt(AnalysisContext ctx)`
+
+## Verdict
+
+*class* in `src/Apodofos.Core/Analysis/Verdict.cs`
+
+Score, grade and headline of every report type. A severity says how urgent a finding is and stays low while nothing proves that users waited; the verdict also looks at the measured share of time, so that it never calls a period healthy beside a cause that took most of it.
+
+- `static int Score(List<Finding> findings)` — 100 minus the weight of every finding. One serious problem is enough to make a database unhealthy, however well the rest works: a critical finding keeps the score below 60, a high one below 75, so the headline never contradicts the findings.
+- `static int Score(AnalysisContext ctx, List<Finding> findings)` — The score with the measured shares: a share that SeverityMath.FromDbTimePct puts on its top step leaves no good grade, one on the step below leaves no A. A quiet period is exempt: a large share of little work is little work.
+- `static HealthSummary Build(AnalysisContext ctx, List<Finding> findings, List<string> paragraphs)` — Score, grade and headline, in the words of the report type: ASH knows samples, the others database time.
+- `static bool Unproven(AnalysisContext ctx, List<Finding> findings)` — True when the database was busy, no serious problem is proven, and the report does not show which statements used most of the time. What is missing could be one dominant statement, so a good grade would be a guess.
+- `static bool ShowsTime(AwrReport r)` — Whether the report shows where the larger part of the time went: by statement, in ASH also by event.
+- `static bool HasSqlByTime(AwrReport r)` — Whether statements are listed by the time they used. Oracle 9i has no such list: there the memory reads stand for it.
+- `static void NameTheStart(AnalysisContext ctx, AnalysisResult result)` — The summary and the "Fix first" plan name the same start. Without a step in the plan there is nothing to start with.
 
 ## DashboardBuilder
 

@@ -1,5 +1,14 @@
 # Apodofos Report Analyzer: release notes
 
+## 1.3.4 (2026-12-23)
+
+Corrections to the verdict. No new features. Please update.
+
+- **The grade follows the measured share.** Version 1.3.3 could give an ASH report the grade A and say "nothing alarming" although one statement took almost all of the sampled activity. A finding that is proven to concern 40% or more of the time now leaves no A or B, and one from 25% leaves no A. The headline names the share. The severity of the findings is unchanged, and quiet periods stay without alarm.
+- **No good grade when the main statements are missing.** A Statspack report from a busy database that does not show which statements used most of the time was called healthy. It now says that the score is not reliable, and why. Problems that the report proves keep their grade.
+- **Lists by memory reads are not taken for lists by time.** When Statspack prints no statements by elapsed time or CPU, the analysis says that they are missing.
+- **The summary and "Fix first" name the same start.**
+
 ## 1.3.3 (2026-12-23)
 
 Corrections to how reports are read and explained. No new features. Please update.

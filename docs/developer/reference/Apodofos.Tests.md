@@ -793,6 +793,21 @@ The browser shell keeps a copy of a report only while it runs.
 - `void Copies_of_a_killed_shell_and_of_older_versions_are_deleted_at_the_next_start()`
 - `void Copies_of_a_shell_that_still_runs_are_kept()`
 
+## VerdictTests
+
+*class* in `tests/Apodofos.Tests/VerdictTests.cs`
+
+The score, the headline and the first step must agree with the findings: in both directions, and only as far as the report proves it. All figures are invented.
+
+- `void TheMeasuredShareDecidesHowGoodTheGradeCanBe(double sessions, double share, string grade)`
+- `void NothingIsConcludedFromLittleWorkOrFewSamples(double sessions, double samples)`
+- `void ALargeShareOfAQuietPeriodIsSaidWithoutAlarm()`
+- `void OnlyAProvenShareOfTimeCounts(bool isShare, bool medium, Confidence confidence, int score)`
+- `void ABusyReportWithoutItsMainStatementsGetsNoGrade(double? captured, bool byGets)`
+- `void AReportThatHidesNothingKeepsItsGoodGrade(double sessions, double? captured)`
+- `void AProvenProblemKeepsItsGradeWhenTheStatementsAreMissing()`
+- `void TheSummaryStartsWhereThePlanStarts()`
+
 ## WebView2NetworkTests
 
 *class* in `tests/Apodofos.Tests/WebView2NetworkTests.cs`

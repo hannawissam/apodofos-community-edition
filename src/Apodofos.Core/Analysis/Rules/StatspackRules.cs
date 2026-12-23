@@ -68,7 +68,8 @@ public sealed class StatspackSnapshotRules : IRule
         }
 
         // 1b. SQL sections are there, but none that shows who used the time: nothing in the report says which statements caused the load.
-        var byTime = sqlTables.Any(t => new[] { "Elapsed", "CPU", "Gets" }.Any(w => t.Title.Contains(w, StringComparison.OrdinalIgnoreCase)));
+        // A list by memory reads does not show it either: a statement can use the processor or wait without reading much.
+        var byTime = Verdict.HasSqlByTime(r);
         if (sqlTables.Count > 0 && !byTime && !light)
         {
             ctx.Add(new Finding
@@ -78,7 +79,7 @@ public sealed class StatspackSnapshotRules : IRule
                 Title = "The report does not show which SQL statements used the time",
                 Plain = $"The database was busy ({N(ctx.Aas, 1)} sessions active on average), but none of the statements that Statspack stored used a noticeable part of that time. The statements behind the load are missing from this report.",
                 WhyItMatters = "Without them the analysis can say how busy the database was and what it waited for, but not who is responsible.",
-                Technical = "The sections 'SQL ordered by Elapsed time', 'CPU' and 'Gets' are absent although other SQL sections are printed. In a multitenant database this happens when the snapshots are taken in CDB$ROOT: Oracle supports Statspack in a pluggable database only (file spdoc.txt, multitenant database support).",
+                Technical = "The sections 'SQL ordered by Elapsed time' and 'CPU' are absent although other SQL sections are printed. In a multitenant database this happens when the snapshots are taken in CDB$ROOT: Oracle supports Statspack in a pluggable database only (file spdoc.txt, multitenant database support).",
                 Evidence = [new("Average active sessions", N(ctx.Aas, 1)), new("SQL sections found", string.Join(", ", sqlTables.Select(t => t.Title).Distinct().Take(6)))],
                 Recommendations =
                 [
@@ -93,7 +94,7 @@ public sealed class StatspackSnapshotRules : IRule
         }
 
         // 2. SQL was captured but covers little of the load: the thresholds hide the statements that matter.
-        if (capture != null)
+        if (capture != null && byTime)
         {
             var worst = capture.DataRows
                 .Select(row => (Section: row.Str("Section"), Pct: row.Num("Captured SQL %")))

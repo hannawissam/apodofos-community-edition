@@ -339,6 +339,13 @@ internal static class DataQualityAnalyzer
         if (findings.Count(f => f.Confidence != Confidence.High) is var reduced && reduced > 0)
             notes.Add($"{reduced} of {findings.Count} finding(s) carry reduced confidence (see each finding's data-quality note).");
 
+        // ---- the statements behind the load are missing (asked last: the verdict uses the confidence set above)
+        if (Verdict.Unproven(ctx, findings))
+        {
+            fair++;
+            healthNotes.Add($"the database was busy, but the report does not show {(kind == ReportKind.Ash ? "what the sessions did" : "which SQL statements used most of the time")}");
+        }
+
         report.Level = poor > 0 ? "Poor" : fair > 0 ? "Fair" : "Good";
         if (healthNotes.Count > 0)
         {

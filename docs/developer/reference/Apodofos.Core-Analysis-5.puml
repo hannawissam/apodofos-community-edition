@@ -7,4 +7,13 @@ left to right direction
 class StatspackAdapter {
   static void Adapt(AnalysisContext ctx)
 }
+class Verdict {
+  static int Score(List<Finding> findings)
+  static int Score(AnalysisContext ctx, List<Finding> findings)
+  static HealthSummary Build(AnalysisContext ctx, List<Finding> findi...
+  static bool Unproven(AnalysisContext ctx, List<Finding> findings)
+  static bool ShowsTime(AwrReport r)
+  static bool HasSqlByTime(AwrReport r)
+  static void NameTheStart(AnalysisContext ctx, AnalysisResult result)
+}
 @enduml
