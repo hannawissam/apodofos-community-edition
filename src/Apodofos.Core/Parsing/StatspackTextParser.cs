@@ -188,7 +188,7 @@ public static partial class StatspackTextParser
         var hdr = headerEnd;
         starts = starts.Where(s => s.Line >= hdr).ToList();
         if (elapsedIdx < 0)
-            starts = starts.Where(s => !Regex.IsMatch(s.Raw, @"^(Database|Snapshot|Host|DB Name|Snap Id)", RegexOptions.IgnoreCase)).ToList();
+            starts = starts.Where(s => !Regex.IsMatch(s.Raw, @"^(Database|Snapshot|Host(?! CPU)|DB Name|Snap Id)", RegexOptions.IgnoreCase)).ToList();
 
         var result = new List<Section>();
         for (var k = 0; k < starts.Count; k++)
@@ -417,15 +417,21 @@ public static partial class StatspackTextParser
         var total = "";
         var busy = "";
         var rm = "";
+        double? hostSeconds = null, instanceSeconds = null;
         foreach (var l in body)
         {
             var m = Regex.Match(l, @"^\s*(?<k>.*?):\s*(?<v>[-\d,.'’]+)?\s*$");
             if (!m.Success) continue;
             var k = m.Groups["k"].Value.ToLowerInvariant();
-            if (k.Contains("total cpu")) total = m.Groups["v"].Value;
+            if (k.StartsWith("host: total time", StringComparison.Ordinal)) hostSeconds = NumberParser.Parse(m.Groups["v"].Value);
+            else if (k.StartsWith("instance: total cpu time", StringComparison.Ordinal)) instanceSeconds = NumberParser.Parse(m.Groups["v"].Value);
+            else if (k.Contains("total cpu")) total = m.Groups["v"].Value;
             else if (k.Contains("busy")) busy = m.Groups["v"].Value;
             else if (k.Contains("waiting for cpu")) rm = m.Groups["v"].Value;
         }
+        // Statspack prints seconds here where AWR prints the share
+        if (total.Length == 0 && hostSeconds is > 0 && instanceSeconds is not null)
+            total = (instanceSeconds.Value / hostSeconds.Value * 100).ToString("0.0", CultureInfo.InvariantCulture);
         if (total.Length == 0 && busy.Length == 0) return null;
         return NewTable("Instance CPU", ["%Total CPU", "%Busy CPU", "%DB time waiting for CPU (Resource Manager)"], [[total, busy, rm]]);
     }

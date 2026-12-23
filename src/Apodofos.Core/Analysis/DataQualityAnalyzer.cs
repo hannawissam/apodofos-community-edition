@@ -194,7 +194,7 @@ internal static class DataQualityAnalyzer
         }
 
         // ---- idle / light database
-        if (kind != ReportKind.Ash && (ctx.Aas is < 0.2 || ctx.DbTimeSec is < 120))
+        if (kind != ReportKind.Ash && (ctx.Aas is < 0.2 || ctx.DbTimeSec is < 120 && ctx.Aas is not >= 1))
         {
             poor++;
             notes.Add($"The database was nearly idle (about {N(ctx.Aas, 2)} average active sessions, {Dur(ctx.DbTimeSec)} of DB time): percentages describe a tiny amount of work.");
@@ -290,8 +290,8 @@ internal static class DataQualityAnalyzer
             poor++;
             report.Alerts.Add(r.TruncationReason);
             notes.Add(r.TruncationReason);
-            healthNotes.Add("the report is truncated");
-            per.Add((Confidence.Low, "Truncated report: totals and rankings may be incomplete", Measured));
+            healthNotes.Add("the report is incomplete");
+            per.Add((Confidence.Low, "Incomplete report: totals and rankings may be missing", Measured));
         }
         else foreach (var w in r.IntegrityWarnings) { fair++; notes.Add(w); }
 

@@ -75,6 +75,8 @@ public static class AdvisoryAnswers
         if (ms is not > 0) return null;
         return new Answer(ms <= 5
             ? $"The redo storage is not the cause: a redo write took {AnalysisContext.Ms(ms)} on average ('log file parallel write'), within the usual 5 ms. Faster storage would hardly help."
+            : Rules.RuleHelpers.ProcessorsContended(ctx)
+            ? $"A redo write took {AnalysisContext.Ms(ms)} on average ('log file parallel write'), above the usual 5 ms, but the processors were contended and the log writer waits for one as well. Solve that first; the figure does not prove that the storage is slow."
             : $"The redo writes are slow: one took {AnalysisContext.Ms(ms)} on average ('log file parallel write'), and under 5 ms is usual. Check the devices of the online redo logs, and place the logs on faster, dedicated storage.");
     }
 

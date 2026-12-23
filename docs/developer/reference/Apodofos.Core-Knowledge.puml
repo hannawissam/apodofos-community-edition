@@ -63,6 +63,10 @@ class OracleDocs {
   static readonly DocRef OsResources
   ... 47 more
 }
+class WaitClasses {
+  static string FullName(string name)
+  static string? Of(string name)
+}
 class WaitEventInfo {
   required string Pattern
   bool Prefix
@@ -87,5 +91,6 @@ DocCatalogFile --> DocEntry
 DocDto --> DocEntry
 DocLinker --> DocCatalog
 DocLinker --> DocEntry
+OracleDocs --> WaitClasses
 WaitEventKnowledge --> WaitEventInfo
 @enduml

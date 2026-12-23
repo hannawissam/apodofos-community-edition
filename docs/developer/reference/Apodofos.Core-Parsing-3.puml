@@ -27,21 +27,30 @@ class ReportTextDecoder {
   static string Decode(byte[] bytes)
   static string ReadFile(string path)
 }
+class StackedSectionReader {
+  static readonly HashSet<string> Titles
+  static bool IsClosing(string line)
+  static Result? Read(string[] lines, int from, int to)
+  static string JoinWrapped(string text, int previousLength, string l...
+}
+class Level <<record>> {
+  (List<AwrTextParser.Column> Columns, List<string> Headers)
+}
+class Result <<record>> {
+  (List<string> Headers, List<string[]> Rows)
+}
+class Entry {
+  string[] Cells
+}
 class StatspackNormalizer {
   static string CanonicalTitle(string raw)
   static bool IsIdleEvent(string name)
   static string WaitClassOf(string name)
   static void Normalize(AwrReport report, string[] lines)
 }
-class StatspackTextParser {
-  static AwrReport Parse(string text, string sourcePath = "")
-}
-class Section <<record>> {
-  (int Start, int End, string Raw)
-}
 NumberParser --> Scope
+StackedSectionReader --> Entry
+StackedSectionReader --> Level
+StackedSectionReader --> Result
 StatspackNormalizer --> NumberParser
-StatspackTextParser --> NumberParser
-StatspackTextParser --> Section
-StatspackTextParser --> StatspackNormalizer
 @enduml

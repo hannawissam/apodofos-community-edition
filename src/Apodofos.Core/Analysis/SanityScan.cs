@@ -39,6 +39,19 @@ internal static class SanityScan
         return l.Equals("DB CPU", StringComparison.OrdinalIgnoreCase) || l.Equals("CPU time", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// The work of a scheduler job is not part of DB time and DB CPU, but the SQL sections divide by them all the same: such a
+    /// statement can print a share above 100% in a sound report. The value is no share of anything, so it is not used.
+    /// </summary>
+    private static bool IsJob(AwrReport report, AwrTable t, string[] row)
+    {
+        if (!t.TitleStartsWith("SQL ordered by")) return false;
+        var r = new AwrRow(t, row);
+        return r.Str("SQL Module", "Module").Trim().Equals("DBMS_SCHEDULER", StringComparison.OrdinalIgnoreCase)
+               || r.Str("SQL Text").Contains("dbms_stats", StringComparison.OrdinalIgnoreCase)
+               || OracleOwn.IsStatement(report.SqlTexts().GetValueOrDefault(r.Str("SQL Id"), r.Str("SQL Text"))); // the monitoring of Oracle runs in the background as well
+    }
+
     public static List<DataQualityAnalyzer.Check> Run(AwrReport report)
     {
         var checks = new List<DataQualityAnalyzer.Check>();
@@ -65,6 +78,8 @@ internal static class SanityScan
                         if (v is null || v.Value <= limit) continue;
                         if (!t.InvalidCells.TryGetValue(row, out var set)) t.InvalidCells[row] = set = [];
                         set.Add(c);
+                        // with only seconds of DB time, the background work of Oracle alone exceeds it
+                        if (IsJob(report, t, row) || t.TitleStartsWith("SQL ordered by") && report.Info.DbTimeMinutes is < 1) continue;
                         bad++;
                         if (v > worst) { worst = v.Value; worstLabel = row.Length > 0 ? row[0] : ""; }
                     }

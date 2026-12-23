@@ -150,9 +150,13 @@ public sealed class AshLoadRules : IRule
         var waiting = Math.Max(0, total - cpu);
         var top = byClass.OrderByDescending(k => k.Value).First();
         var bgPct = T(ctx, "Top Background Events")?.DataRows.Sum(Pct) ?? 0;
-        var cpuBound = cpu >= 70;
-        var waitBound = waiting >= 60;
-        var msg = cpuBound
+        // when Oracle's background processes make up much of the activity, the user sessions are judged on their own part
+        var quiet = bgPct >= 20 && total < 70;
+        var cpuBound = cpu >= 70 || quiet && cpu / total >= 0.7;
+        var waitBound = waiting >= 60 || quiet && waiting / total >= 0.6;
+        var msg = quiet && (cpuBound || waitBound)
+            ? $"User sessions made up only {P(total, 0)} of the sampled activity and were mostly {(cpuBound ? "on CPU" : $"waiting, led by '{top.Key}'")}; the rest was Oracle's own background work."
+            : cpuBound
             ? $"Mostly on CPU ({P(cpu, 0)}): the work is processor-bound, so the lever is reducing the amount of work the SQL does."
             : waitBound
                 ? $"Mostly waiting ({P(waiting, 0)}), led by '{top.Key}' ({P(top.Value, 0)}): the sessions were held up by something other than the processor."
@@ -162,7 +166,8 @@ public sealed class AshLoadRules : IRule
             Severity = Severity.Info,
             Category = "Workload profile",
             Impact = Math.Max(cpu, waiting),
-            Title = cpuBound ? $"Active session time was mostly spent on CPU ({P(cpu, 0)})" : waitBound ? $"Active session time was mostly spent waiting ({P(waiting, 0)})" : $"CPU ({P(cpu, 0)}) and waiting ({P(waiting, 0)}) shared the time",
+            Title = quiet && (cpuBound || waitBound) ? $"User sessions were mostly {(cpuBound ? "on CPU" : "waiting")} ({P(cpuBound ? cpu : waiting, 0)} of all sampled activity; background work {P(bgPct, 0)})"
+                : cpuBound ? $"Active session time was mostly spent on CPU ({P(cpu, 0)})" : waitBound ? $"Active session time was mostly spent waiting ({P(waiting, 0)})" : $"CPU ({P(cpu, 0)}) and waiting ({P(waiting, 0)}) shared the time",
             Plain = msg + " Sampled activity counts only moments when a session was busy; idle sessions are not included.",
             WhyItMatters = cpuBound
                 ? "CPU-bound systems get faster by doing less work (better SQL, fewer logical reads), not by tuning storage or locks."
@@ -245,7 +250,7 @@ public sealed class AshLoadRules : IRule
                 ChartRefs = ["ash-activity"],
                 TableRefs = table
             });
-        else if (median > 0 && peakAas >= 2.5 * median && peak.Count * weight / Math.Max(1, slots.Sum(s => s.Count * weight)) >= 0.2)
+        else if (median > 0 && ctx.Info.AshSampleCount is null or >= 100 && peakAas >= 2.5 * median && peak.Count * weight / Math.Max(1, slots.Sum(s => s.Count * weight)) >= 0.2)
             ctx.Add(new Finding
             {
                 Severity = Severity.Info,

@@ -38,31 +38,35 @@ public sealed class ConfigurationRules : IRule
         var redoPerSec = ctx.LoadPerSec("Redo size (bytes)", "Redo size");
         // Size logs so that a switch happens about every 20 minutes at this redo rate.
         var suggestedMb = redoPerSec is > 0 ? Math.Ceiling(redoPerSec.Value * 1200 / 1024 / 1024 / 512) * 512 : (double?)null;
-        // Instance Recovery Stats: 'Log Sz RedoBlks' is derived from the smallest online log (512-byte blocks assumed) and
         // 'Opt Log Sz(M)' is Oracle's own OPTIMAL_LOGFILE_SIZE when FAST_START_MTTR_TARGET is set.
         var irs = ctx.Report.Table("Instance Recovery Stats");
         AwrRow? rec = irs is { Rows.Count: > 0 } ? new AwrRow(irs, irs.Rows[^1]) : null;
         var optMb = rec.Val("Opt Log Sz(M)");
-        var curMb = rec.Val("Log Sz RedoBlks") * 512 / 1024 / 1024;
+        // 'Log Sz RedoBlks' is the redo that all logs but the current one can hold, not the size of one log. What the report does show is
+        // how much redo was written between two switches: hardly any of what the logs hold means that something else forces the switches.
+        var heldMb = rec.Val("Log Sz RedoBlks") * 512 / 1024 / 1024;
+        var perSwitchMb = redoPerSec is > 0 ? redoPerSec * 3600 / perHour / 1024 / 1024 : null;
         var switchWaits = (RuleHelpers.ForegroundEventPct(ctx, "log file switch (checkpoint incomplete)") ?? 0) + (RuleHelpers.ForegroundEventPct(ctx, "log file switch (archiving needed)") ?? 0) + (RuleHelpers.ForegroundEventPct(ctx, "log file switch completion") ?? 0);
-        var logsAlreadyLarge = curMb is > 0 && suggestedMb is > 0 && curMb >= suggestedMb * 0.8;
+        // one or two switches in a short period give no rate
+        if (perHour * ctx.ElapsedSec / 3600 < 2.5 && switchWaits < 1) return;
+        var forced = heldMb is > 0 && perSwitchMb is not null && perSwitchMb < heldMb / 10;
         // OPTIMAL_LOGFILE_SIZE answers "how big for the recovery-time target", not "how big for the switch rate": only use it when the logs are small.
-        if (optMb is > 0 && !logsAlreadyLarge) suggestedMb = Math.Max(suggestedMb ?? 0, Math.Min(optMb.Value, Math.Max(suggestedMb ?? 0, 4096) * 2));
+        if (optMb is > 0 && !forced) suggestedMb = Math.Max(suggestedMb ?? 0, Math.Min(optMb.Value, Math.Max(suggestedMb ?? 0, 4096) * 2));
         var size = suggestedMb is { } wanted ? wanted.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + "M" : "&size_mb.M";
-        var sevSw = switchWaits >= 1 || perHour > 12 ? Severity.Medium : logsAlreadyLarge ? Severity.Info : Severity.Low;
+        var sevSw = switchWaits >= 1 ? Severity.Medium : forced ? Severity.Info : Severity.Low; // without waits nobody was held up
         ctx.Add(new Finding
         {
             Severity = SeverityMath.ForLoad(ctx, sevSw),
             Category = "Configuration",
-            Title = logsAlreadyLarge ? $"Redo logs switch {N(perHour, 1)} times per hour although they are already large" : $"Redo logs switch {N(perHour, 1)} times per hour (common target: every 15-30 minutes, i.e. 2-4 per hour)",
+            Title = forced ? $"Redo logs switch {N(perHour, 1)} times per hour, long before they are full" : $"Redo logs switch {N(perHour, 1)} times per hour (common target: every 15-30 minutes, i.e. 2-4 per hour)",
             Plain = "The database records every change in redo log files. These files fill up and are swapped often, which triggers extra background work (checkpoints and archiving) each time.",
             WhyItMatters = "Frequent switches add I/O and can make users wait ('log file switch' waits) when the database cannot keep up.",
             Technical = $"log switches (derived) = {N(perHour, 2)}/hour. Common practice (not an Oracle-documented limit) is a switch every 15-30 minutes at peak. Redo rate {Bytes(redoPerSec)}/s suggests online redo logs of about {N(suggestedMb)} MB each. "
-                        + (curMb is > 0 ? $"Instance Recovery Stats indicate current logs of roughly {N(curMb)} MB (smallest log, assuming 512-byte redo blocks)" + (logsAlreadyLarge ? ", so size is probably not the cause: look for forced switches (ARCHIVE_LAG_TARGET, manual ALTER SYSTEM SWITCH LOGFILE, RMAN, Data Guard) or bursts of redo. " : ". ") : "")
+                        + (perSwitchMb is not null ? $"About {N(perSwitchMb)} MB of redo were written between two switches" + (forced ? $", while the logs that wait for reuse hold about {N(heldMb)} MB together, so size is not the cause: look for forced switches (ARCHIVE_LAG_TARGET, manual ALTER SYSTEM SWITCH LOGFILE, RMAN, Data Guard). " : ". ") : "")
                         + (switchWaits > 0 ? $"'log file switch' waits cost {P(switchWaits)} of DB time." : "No 'log file switch' waits were reported, so users were not delayed by the switches themselves."),
-            Evidence = [new("Log switches per hour", N(perHour, 2)), new("Redo generated per second", Bytes(redoPerSec)), new("Suggested redo log size", suggestedMb is null ? "n/a" : $"{N(suggestedMb)} MB"), new("Approximate current log size", curMb is > 0 ? $"{N(curMb)} MB" : "n/a"), new("'log file switch' wait share", P(switchWaits))],
-            Recommendations = logsAlreadyLarge
-                ? ["Find out why switches are frequent although the logs are large: check ARCHIVE_LAG_TARGET, manual switches, RMAN or standby settings, and whether redo comes in short bursts (see 'Segments by DB Blocks Changes').", "No resize is needed unless 'log file switch' waits appear."]
+            Evidence = [new("Log switches per hour", N(perHour, 2)), new("Redo generated per second", Bytes(redoPerSec)), .. forced ? Array.Empty<Evidence>() : [new Evidence("Log size for a switch every 20 minutes", suggestedMb is null ? "n/a" : $"{N(suggestedMb)} MB", "at the average redo rate of this report")], new("Redo written between two switches", perSwitchMb is not null ? $"{N(perSwitchMb)} MB" : "n/a"), new("'log file switch' wait share", P(switchWaits))],
+            Recommendations = forced
+                ? ["Find out what switches the logs before they are full: check ARCHIVE_LAG_TARGET, scripts that run ALTER SYSTEM SWITCH LOGFILE or ARCHIVE LOG CURRENT, RMAN and standby settings.", "No resize is needed unless 'log file switch' waits appear."]
                 : ["Recreate the online redo log groups with a larger size (add new groups, switch, then drop the old ones when INACTIVE).", "Keep at least 3-4 groups per thread."],
             Sql = [.. new SqlSnippet[]
             {
@@ -84,7 +88,7 @@ public sealed class ConfigurationRules : IRule
                 ALTER SYSTEM CHECKPOINT;
                 -- ALTER DATABASE DROP LOGFILE GROUP &old_group;
                 """, (suggestedMb is null ? "The report does not show the redo rate, so take the size from the redo of about 20 minutes at peak. " : "The size holds about 20 minutes of the average redo of this report; a higher peak needs more. ") + "Take the thread and the group numbers from the query above and give your own location (ASM disk group or file path). Repeat for every thread of a cluster.")
-            }.Take(logsAlreadyLarge ? 1 : 2)], // logs that are large enough are not enlarged
+            }.Take(forced ? 1 : 2)], // larger logs do not help against forced switches
             Docs = [D.RedoLog, D.ConfiguringDb],
             SourceViews = ["DBA_HIST_THREAD", "DBA_HIST_SYSSTAT"],
             TableRefs = [t.Id]
@@ -224,7 +228,7 @@ public sealed class ConfigurationRules : IRule
 
     private static void Parameters(AnalysisContext ctx)
     {
-        var t = ctx.Report.Table("init.ora Parameters");
+        var t = ctx.Report.ParameterTable();
         if (t == null || ctx.Params.Count == 0) return;
         var issues = new List<(Evidence E, string Rec, DocRef Doc, Severity Sev)>();
 
@@ -280,7 +284,8 @@ public sealed class ConfigurationRules : IRule
             issues.Add((new("session_cached_cursors", N(scc), "default 50"), "SESSION_CACHED_CURSORS below the default reduces cursor caching.", D.Parameter("SESSION_CACHED_CURSORS"), Severity.Low));
 
         var sgaTarget = NumberParser.Parse(Pm("sga_target"));
-        if (ctx.Params.ContainsKey("sga_target") && sgaTarget is 0 && (memTarget is null or 0) && !IsPdbReport(ctx))
+        if (ctx.Params.ContainsKey("sga_target") && sgaTarget is 0 && (memTarget is null or 0) && !IsPdbReport(ctx)
+            && ctx.Report.Table("SGA Target Advisory") is not { Rows.Count: > 0 }) // Oracle prints this advisory only when it manages the SGA; the 0 is then the setting of a pluggable database
             issues.Add((new("sga_target", "0", "manual SGA management"), "SGA_TARGET=0 means memory pools are sized manually; Automatic Shared Memory Management lets Oracle rebalance buffer cache and shared pool.", D.Parameter("SGA_TARGET"), Severity.Info));
 
         var hidden = ctx.Params.Keys.Where(k => k.StartsWith('_')).ToList();
@@ -340,7 +345,7 @@ public sealed class ConfigurationRules : IRule
                 Plain = "Very short reports can be dominated by a single job or a chance event, so percentages may not represent the normal workload.",
                 WhyItMatters = "Conclusions drawn from a few minutes of activity can mislead; compare with a longer, representative period before making changes.",
                 Technical = "Oracle recommends AWR intervals long enough to contain a representative workload (typically 30-60 minutes) unless investigating one specific event.",
-                Recommendations = ["Compare with an AWR report over a representative period (for example the same hour on a normal day)."],
+                Recommendations = ["Compare with a report over a representative period (for example the same hour on a normal day)."],
                 Docs = [D.Awr, D.Measuring],
                 SourceViews = ["DBA_HIST_SNAPSHOT"]
             });
@@ -384,7 +389,7 @@ public sealed class ConfigurationRules : IRule
             Technical = "Top ADDM Findings by Average Active Sessions (DBA_ADDM_FINDINGS). Correlate every finding name with the report evidence and run the full ADDM report for the task before choosing a fix.",
             Confidence = Confidence.Medium,
             DataQuality = "The report contains only ADDM's summary table; it does not independently validate Oracle's diagnosis or prove the finding applies in this workload.",
-            Evidence = t.DataRows.Select(r => new Evidence(r.Str("Finding Name"), $"{r.Str("Percent active sessions of finding")}% of active sessions", $"{r.Str("Task Name")} ({r.Str("Begin Snap Time")} - {r.Str("End Snap Time")})")).ToList(),
+            Evidence = t.DataRows.Select(r => new Evidence(r.Str("Finding Name"), $"{r.Str("Percent active sessions of finding")}% of active sessions", r.Str("Task Name") + (r.Str("Begin Snap Time").Length > 0 ? $" ({r.Str("Begin Snap Time")} - {r.Str("End Snap Time")})" : ""))).ToList(),
             Recommendations =
             [
                 "Correlate each ADDM headline with wait, SQL, I/O or configuration evidence in this report.",

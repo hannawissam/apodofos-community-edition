@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Wissam HANNA
 
+using System.Globalization;
+using System.Text.RegularExpressions;
 using Apodofos.Core.Model;
 using static Apodofos.Core.Analysis.AnalysisContext;
 using static Apodofos.Core.Analysis.Rules.RuleHelpers;
@@ -12,7 +14,7 @@ namespace Apodofos.Core.Analysis.Rules;
 /// Rules added after the coverage review (docs/coverage-matrix.md): sections the parsers produced that no rule used.
 /// Both checks only fire on clear evidence and never throw on missing data.
 /// </summary>
-public sealed class CoverageGapRules : IRule
+public sealed partial class CoverageGapRules : IRule
 {
     public string Name => "Coverage gaps (file I/O, dictionary cache)";
 
@@ -21,6 +23,37 @@ public sealed class CoverageGapRules : IRule
         SlowDataFiles(ctx);
         DictionaryCache(ctx);
         LatencyTail(ctx);
+    }
+
+    [GeneratedRegex(@"(?<op>[<>]=?)\s*(?<n>\d+(?:/\d+)?)\s*(?<u>us|ms|s)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Bucket();
+
+    /// <summary>
+    /// Share of the waits of an event that took 32 ms or longer. The buckets differ between releases (up to 1 s in one table, or
+    /// several tables: up to 512 us, 64 us, 32 ms, 2 s), so they are read from the headings. Null when no table has a limit at 32 ms.
+    /// </summary>
+    internal static double? SlowShare(AnalysisContext ctx, string eventName)
+    {
+        double? share = null;
+        foreach (var t in ctx.Report.Tables.Where(t => t.TitleStartsWith("Wait Event Histogram")))
+        {
+            double upper = 0; // ms, end of the bucket before
+            var slow = new List<int>();
+            var starts = false;
+            for (var c = 0; c < t.Headers.Count; c++)
+            {
+                if (Bucket().Match(t.Headers[c]) is not { Success: true } m) continue;
+                var parts = m.Groups["n"].Value.Split('/').Select(x => double.Parse(x, CultureInfo.InvariantCulture)).ToArray();
+                var limit = (parts.Length == 2 ? parts[0] / parts[1] : parts[0]) * (m.Groups["u"].Value.ToLowerInvariant() switch { "us" => 0.001, "s" => 1024, _ => 1 });
+                var from = m.Groups["op"].Value[0] == '>' ? limit : upper;
+                if (from >= 32) { slow.Add(c); starts |= from == 32; }
+                upper = limit;
+            }
+            if (!starts) continue;
+            if (t.RowByLabel(eventName) is { } row) return slow.Sum(c => row.NumAt(c) ?? 0);
+            share = 0; // the table is there and does not list the event: no wait took that long
+        }
+        return share;
     }
 
     private static readonly (string Event, double TailPct, string What, string Fix)[] TailEvents =
@@ -38,16 +71,14 @@ public sealed class CoverageGapRules : IRule
     private static void LatencyTail(AnalysisContext ctx)
     {
         var hist = ctx.Report.Table("Wait Event Histogram");
-        if (hist == null || hist.Headers.Count < 8) return;
+        if (hist == null) return;
         var rows = new List<(string Ev, double Tail, double Waits, double Pct, string What, string Fix, double Limit)>();
         foreach (var (ev, limit, what, fix) in TailEvents)
         {
             var row = hist.RowByLabel(ev);
             var pct = ForegroundEventPct(ctx, ev);
             if (row is not { } r || pct is not >= 1) continue;
-            var n = hist.Headers.Count;
-            var tail = (r.NumAt(n - 1) ?? 0) + (r.NumAt(n - 2) ?? 0); // the two last buckets: 32 ms - 1 s and over 1 s
-            if (tail >= limit && tail <= 100) rows.Add((ev, tail, r.Num("Total Waits") ?? 0, pct.Value, what, fix, limit));
+            if (SlowShare(ctx, ev) is { } tail && tail >= limit && tail <= 100) rows.Add((ev, tail, r.Num("Total Waits") ?? 0, pct.Value, what, fix, limit));
         }
         if (rows.Count == 0) return;
         var worst = rows.OrderByDescending(x => x.Tail * x.Pct).First();
@@ -56,9 +87,9 @@ public sealed class CoverageGapRules : IRule
             Severity = SeverityMath.ForLoad(ctx, rows.Any(x => x.Tail >= 20) ? Severity.Medium : Severity.Low),
             Category = "Wait events",
             Title = $"Some {worst.What} are very slow even if the average looks fine ({P(worst.Tail, 1)} of '{worst.Ev}' waits took 32 ms or more)",
-            Plain = "Averages hide spikes. A noticeable share of waits for this event took a third of a second or longer, and users feel those slow outliers.",
+            Plain = "Averages hide spikes. A noticeable share of the waits for this event took 32 milliseconds or longer, many times as long as a normal one, and users feel those slow outliers.",
             WhyItMatters = "Occasional very slow waits show up as random pauses in the application, which are hard to explain from averages alone.",
-            Technical = "Wait Event Histogram (DBA_HIST_EVENT_HISTOGRAM): share of waits in the two slowest buckets (32 ms to 1 s, over 1 s) for events costing at least 1% of DB time. Compare with the average in 'Foreground Wait Events'.",
+            Technical = "Wait Event Histogram (DBA_HIST_EVENT_HISTOGRAM): share of waits of 32 ms and more for events costing at least 1% of DB time. Compare with the average in 'Foreground Wait Events'.",
             Evidence = rows.Select(x => new Evidence(x.Ev, $"{P(x.Tail, 1)} of waits at 32 ms or more", $"{P(x.Pct, 1)} of DB time, {N(x.Waits)} waits")).ToList(),
             Recommendations = rows.Select(x => $"'{x.Ev}': {x.Fix}").Distinct().ToList(),
             Sql = [new("Current latency distribution of the event", $"""
@@ -129,10 +160,13 @@ public sealed class CoverageGapRules : IRule
         if (total < 100_000) return; // too few requests for a rate to mean anything
         var weighted = rows.Sum(x => x.Gets * x.Miss) / total;
         if (weighted < 5) return;
+        // the misses are paid for while statements are parsed: when parsing takes no time, the rate costs nobody anything
+        var parseShare = ctx.TimeModelPct("parse time elapsed");
+        if (parseShare is < 1) return;
         var worst = rows.Where(x => x.Gets >= 10_000 && x.Miss >= 10).OrderByDescending(x => x.Gets * x.Miss).Take(5).ToList();
         ctx.Add(new Finding
         {
-            Severity = SeverityMath.ForLoad(ctx, weighted >= 15 ? Severity.Medium : Severity.Low),
+            Severity = SeverityMath.ForLoad(ctx, weighted >= 15 && parseShare is null or >= 5 ? Severity.Medium : Severity.Low),
             Category = "Memory",
             Title = $"The data dictionary cache misses {P(weighted, 1)} of the time",
             Plain = "Oracle keeps a small in-memory copy of its own catalog (table, column and privilege definitions). More than a few percent of lookups missed that copy and had to read from disk.",

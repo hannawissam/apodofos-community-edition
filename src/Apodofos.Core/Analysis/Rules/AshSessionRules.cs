@@ -37,7 +37,7 @@ public sealed class AshSessionRules : IRule
     {
         var t = T(ctx, "Top Service/Module");
         if (t == null || t.Rows.Count == 0) return;
-        var rows = Distinct(t, "Service", "Module")
+        var rows = Distinct(t, "Service", "Module").Where(r => !r.Str("Service").Equals("SYS$BACKGROUND", StringComparison.OrdinalIgnoreCase)) // Oracle's own processes have no owner to ask
             .OrderByDescending(r => r.Val("% Activity") ?? 0).ToList();
         if (rows.Count == 0) return; // damaged table: the key cells are blank
         var top = rows[0];
@@ -124,6 +124,7 @@ public sealed class AshSessionRules : IRule
             if (sid.Length == 0) continue;
             var key = SessionKey(sid);
             var ev = r.Str("Event Caused", "Event");
+            if (IsShortHold(ev)) continue;
             if (!blockers.TryGetValue(key, out var b)) b = (r, r.Val("% Activity") ?? 0, []);
             if (ev.Length > 0) b.Events.Add($"{ev} {r.Str("% Event")}%");
             blockers[key] = b;
@@ -139,6 +140,9 @@ public sealed class AshSessionRules : IRule
         var own = sessions?.DataRows.Where(r => SessionKey(r.Str("Sid, Serial#", "Sid,Srl# (Inst)", "Sid")) == top.Key).ToList() ?? [];
         var ownPct = own.Select(r => r.Val("% Activity") ?? 0).DefaultIfEmpty(0).Max();
         var idle = ownPct < 1;
+        // Several sessions that block about as much as the first one take turns: no single one of them is the cause.
+        var turns = candidates.Count(c => c.Value.Pct >= pct / 2);
+        var all = candidates.Sum(c => c.Value.Pct);
         var evidence = candidates.Select(c => new Evidence($"Blocker {c.Value.Row.StrAt(sidCol)}", $"{N(c.Value.Pct, 1)}% of activity blocked", $"{string.Join("; ", c.Value.Events.Take(2))}; {c.Value.Row.Str("User")}; {c.Value.Row.Str("Program")}")).ToList();
         evidence.Add(new Evidence("Was the top blocker itself active?", idle ? "No - not among the busiest sessions" : $"Yes - {N(ownPct, 1)}% of activity", idle ? "typical of a transaction left open (idle in transaction) or a session waiting on the client" : $"it was {string.Join(", ", own.Take(2).Select(r => r.Str("Event")).Where(e => e.Length > 0))}"));
         ctx.Add(new Finding
@@ -146,14 +150,20 @@ public sealed class AshSessionRules : IRule
             Severity = Sev(ctx, pct, Severity.High),
             Category = "Wait events",
             Impact = pct,
-            Title = $"Session {top.Value.Row.StrAt(sidCol)} ({top.Value.Row.Str("Program")}) blocked other sessions during {Pc(pct)} of sampled activity",
-            Plain = idle
+            Title = turns > 2
+                ? $"{turns} sessions blocked others in turn during {Pc(all)} of sampled activity"
+                : $"Session {top.Value.Row.StrAt(sidCol)} ({top.Value.Row.Str("Program")}) blocked other sessions during {Pc(pct)} of sampled activity",
+            Plain = turns > 2
+                ? "Several connections held locks (or another resource) that others were waiting for, one after the other. Ending one of them does not help: they all queue for the same thing."
+                : idle
                 ? "One connection appears to have held a lock while it showed no work of its own in the samples (it is not among the busiest sessions): possibly a transaction left open without commit. Others queued behind it."
                 : "One connection held a lock (or another resource) that others were waiting for, and it was busy itself, so it was probably running a long transaction or waiting on its own resource.",
             WhyItMatters = "Blocked users see screens or jobs freeze until the blocker commits, rolls back or is ended, so one forgotten or slow transaction can stall many people.",
             Technical = $"Top Blocking Sessions: blocker {top.Value.Row.StrAt(sidCol)} caused {string.Join(", ", top.Value.Events.Take(3))}; user {top.Value.Row.Str("User")}; {top.Value.Row.Str("# Samples Active")} samples; open transactions {top.Value.Row.Str("XIDs")}. " + (idle ? "The blocker is absent from the busiest sessions, so it appears to be idle in its transaction (inferred from its absence in the samples, not observed directly)." : "The blocker also appears in Top Sessions: check what it waits for, it may itself be blocked or slow."),
             Evidence = evidence,
-            Recommendations = ["Find what the blocker is (program, user) and whether it can commit sooner or be ended.", idle ? "If this is confirmed, fix the application that leaves transactions open (commit/rollback in error paths, no user think-time in transactions)." : "Shorten the blocker's transaction or process data in smaller commits."],
+            Recommendations = turns > 2
+                ? ["Look at what the blocking sessions have in common (program, statement, table): they compete for the same rows or blocks.", "Shorten the transaction that takes the lock, or change the design so that fewer sessions need the same row at the same time."]
+                : ["Find what the blocker is (program, user) and whether it can commit sooner or be ended.", idle ? "If this is confirmed, fix the application that leaves transactions open (commit/rollback in error paths, no user think-time in transactions)." : "Shorten the blocker's transaction or process data in smaller commits."],
             Sql = [new("What the blockers were doing (ASH)", Limit(ctx, $"SELECT blocking_session, blocking_session_serial#, sql_id, event, {Weight(ctx)} AS approx_db_seconds\nFROM   {View(ctx)}\nWHERE  {Window(ctx)} AND blocking_session IS NOT NULL\nGROUP  BY blocking_session, blocking_session_serial#, sql_id, event\nORDER  BY approx_db_seconds DESC", 15), HistoryCaution),
                 new("Open transactions per session (live)", "SELECT s.sid, s.serial#, s.username, s.program, s.status, t.start_time, t.used_ublk\nFROM   v$transaction t JOIN v$session s ON s.taddr = t.addr\nORDER  BY t.start_time;")],
             Docs = [D.Concurrency, D.Transient],
@@ -217,17 +227,30 @@ public sealed class AshSessionRules : IRule
         });
     }
 
+    /// <summary>
+    /// Reads and writes of temporary data belong to no table and to no data file, but ASH keeps the object and the file of the last
+    /// table access with the sample: an entry that consists of such waits points to the wrong place.
+    /// </summary>
+    private static bool OnlyTemporary(AwrTable t, string key, AwrRow entry)
+    {
+        var events = t.DataRows.Where(r => r.Str(key) == entry.Str(key) && r.Str("Event").Length > 0).ToList();
+        var temporary = events.Where(r => r.Str("Event").EndsWith(" temp", StringComparison.OrdinalIgnoreCase)).Sum(r => r.Val("% Event") ?? 0);
+        return temporary > 0 && temporary >= events.Sum(r => r.Val("% Event") ?? 0) / 2;
+    }
+
     private static void Objects(AnalysisContext ctx)
     {
         var t = T(ctx, "Top DB Objects");
         if (t == null || t.Rows.Count == 0) return;
-        var rows = Distinct(t, "Object ID").OrderByDescending(r => r.Val("% Activity") ?? 0).ToList();
+        var rows = Distinct(t, "Object ID").Where(r => !OnlyTemporary(t, "Object ID", r)).OrderByDescending(r => r.Val("% Activity") ?? 0).ToList();
         if (rows.Count == 0) return; // damaged table: the key cells are blank
         var top = rows[0];
         var pct = top.Val("% Activity") ?? 0;
         if (pct < 10) return;
         var name = top.Str("Object Name (Type)", "Object Name");
-        var events = t.DataRows.Where(r => r.Str("Object ID") == top.Str("Object ID") && r.Str("Event").Length > 0).Take(3).Select(r => $"{r.Str("Event")} {r.Str("% Event")}%").ToList();
+        var eventRows = t.DataRows.Where(r => r.Str("Object ID") == top.Str("Object ID") && r.Str("Event").Length > 0).ToList();
+        var events = eventRows.Take(3).Select(r => $"{r.Str("Event")} {r.Str("% Event")}%").ToList();
+        var mainEvent = eventRows.OrderByDescending(r => r.Val("% Event") ?? 0).Select(r => r.Str("Event")).FirstOrDefault() ?? "";
         ctx.Add(new Finding
         {
             Severity = Sev(ctx, pct, Severity.High), Category = "I/O and objects", Impact = pct,
@@ -236,17 +259,34 @@ public sealed class AshSessionRules : IRule
             WhyItMatters = "A single hot table or index can limit the whole application: every query that touches it competes for the same blocks and I/O.",
             Technical = $"Top DB Objects (Application, Cluster, User I/O and buffer busy waits only): object id {top.Str("Object ID")} {name} in tablespace {top.Str("Tablespace")}; events {string.Join(", ", events)}.",
             Evidence = rows.Take(5).Select(r => new Evidence(r.Str("Object Name (Type)", "Object Name"), r.Str("% Activity") + "%", r.Str("Tablespace"))).ToList(),
-            Recommendations = ["Find the SQL that touches the object (Top SQL) and check for full scans or a missing index.", "For hot-block contention consider partitioning, reverse-key indexes, a larger sequence cache or a smaller block fill."],
+            Recommendations = [.. ObjectAdvice(name, mainEvent)],
             Sql = [new("SQL that waited on this object (ASH)", Limit(ctx, $"SELECT sql_id, event, {Weight(ctx)} AS approx_db_seconds\nFROM   {View(ctx)}\nWHERE  {Window(ctx)} AND current_obj# = {SqlSafe.Digits(Regex.Replace(top.Str("Object ID"), "[^0-9]", ""), "object_id")}\nGROUP  BY sql_id, event\nORDER  BY approx_db_seconds DESC", 10), HistoryCaution)],
             Docs = [D.Transient, D.SchemaSpace, D.Indexes], SourceViews = ["V$ACTIVE_SESSION_HISTORY", "DBA_OBJECTS"], ChartRefs = ["ash-top-objects"], TableRefs = [t.Id]
         });
+    }
+
+    /// <summary>What helps depends on what the sessions waited for on the object: a lock, a busy block or a read.</summary>
+    private static string[] ObjectAdvice(string name, string mainEvent)
+    {
+        var owner = name.Split('.')[0];
+        if (OracleOwn.IsSchema(owner))
+            return [$"{owner} belongs to Oracle: do not change this object. Find the statements and sessions behind the waits (SQL below) and reduce how often they run."];
+        if (mainEvent.StartsWith("enq: TM", StringComparison.OrdinalIgnoreCase))
+            return ["Sessions waited for a lock on the whole table: look for a foreign key without an index on this table, for direct-path inserts and for LOCK TABLE statements.", "Commit sooner: the lock is held until the end of the transaction."];
+        if (mainEvent.StartsWith("enq: TX - row lock", StringComparison.OrdinalIgnoreCase))
+            return ["Sessions waited for rows of this object that another transaction had changed: find that transaction (Top Blocking Sessions) and make it commit sooner. An index or another storage layout does not remove a row lock."];
+        if (mainEvent.StartsWith("enq: TX - allocate ITL", StringComparison.OrdinalIgnoreCase))
+            return ["The blocks of this object have no room for another transaction entry: raise INITRANS for it (a rebuild applies it to the existing blocks)."];
+        if (mainEvent.StartsWith("enq: TX - index", StringComparison.OrdinalIgnoreCase) || mainEvent.StartsWith("buffer busy", StringComparison.OrdinalIgnoreCase) || mainEvent.StartsWith("gc ", StringComparison.OrdinalIgnoreCase))
+            return ["Many sessions wanted the same block at the same time. For an index on a sequence or a date consider hash partitioning or a reverse-key index, and a larger sequence cache; for a table, fewer rows per block (higher PCTFREE)."];
+        return ["Find the SQL that reads the object (SQL below) and check its plan for a full scan or a missing index."];
     }
 
     private static void Files(AnalysisContext ctx)
     {
         var t = T(ctx, "Top DB Files");
         if (t == null || t.Rows.Count == 0) return;
-        var rows = Distinct(t, "File ID").OrderByDescending(r => r.Val("% Activity") ?? 0).ToList();
+        var rows = Distinct(t, "File ID").Where(r => !OnlyTemporary(t, "File ID", r)).OrderByDescending(r => r.Val("% Activity") ?? 0).ToList();
         if (rows.Count == 0) return; // damaged table: the key cells are blank
         var top = rows[0];
         var pct = top.Val("% Activity") ?? 0;

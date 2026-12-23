@@ -256,7 +256,7 @@ public sealed class IoAndMemoryRules : IRule
             {
                 Severity = SeverityMath.ForLoad(ctx, overalloc > 0 ? Severity.High : multiPass >= 10 || hit < 80 ? Severity.Medium : Severity.Low),
                 Category = "Memory",
-                Title = overalloc > 0 ? "PGA memory target is too small (Oracle had to over-allocate)" : $"Session work memory (PGA) is undersized: {P(hit)} of work done in memory",
+                Title = overalloc > 0 ? "PGA memory target is too small (Oracle had to over-allocate)" : adv is null ? $"Sorts and joins went through temporary disk space ({P(hit)} of the work is done in memory)" : $"Session work memory (PGA) is undersized: {P(hit)} of work done in memory",
                 Plain = "Each session has private working memory (PGA) for sorting and joining. It is too small for this workload, so some operations spill to disk.",
                 WhyItMatters = "Operations that spill to disk are slower and add I/O load for everyone.",
                 Technical = $"PGA Cache Hit % {P(hit)}; Estd PGA Overalloc Count at current target {N(overalloc)}; one-pass executions {N(onePass)}, multi-pass {N(multiPass)}. Current PGA_AGGREGATE_TARGET = {current ?? "n/a"}.",

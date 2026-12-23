@@ -1,0 +1,14 @@
+@startuml
+title Apodofos.Core: Parsing 4
+hide empty members
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+left to right direction
+class StatspackTextParser {
+  static AwrReport Parse(string text, string sourcePath = "")
+}
+class Section <<record>> {
+  (int Start, int End, string Raw)
+}
+StatspackTextParser --> Section
+@enduml

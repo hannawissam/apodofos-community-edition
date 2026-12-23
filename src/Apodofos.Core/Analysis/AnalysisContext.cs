@@ -62,8 +62,32 @@ public sealed class AnalysisContext
     public string? Param(string name) => Params.TryGetValue(name, out var v) ? v.Trim('\'', '"', ' ') : null;
 
     /// <summary>Load Profile "per second" value by label.</summary>
+    /// <summary>A rate of the Load Profile; when the report leaves the column blank, the rate is computed from the totals and the length of the period.</summary>
     public double? LoadPerSec(params string[] labels) =>
-        Report.Table("Load Profile")?.RowByLabel(labels)?.Num("Per Second");
+        Report.Table("Load Profile")?.RowByLabel(labels)?.Num("Per Second") ?? ComputedPerSec(labels[0]);
+
+    private double? ComputedPerSec(string label)
+    {
+        // only for a report that lost the length of its period: otherwise a missing row means that this release does not print it
+        if (ElapsedSec is not > 0 || Report.Table("Load Profile") is not { Rows.Count: > 0 } profile || profile.DataRows.Any(r => r.Num("Per Second") is not null)) return null;
+        double? total = AwrTable.Normalize(label) switch
+        {
+            "db time s" => DbTimeSec,
+            "db cpu s" => TimeModelSec("DB CPU"),
+            "background cpu s" => TimeModelSec("background cpu time"),
+            "redo size bytes" => InstanceStat("redo size"),
+            "logical read blocks" => InstanceStat("session logical reads"),
+            "physical read blocks" => InstanceStat("physical reads"),
+            "parses sql" => InstanceStat("parse count (total)"),
+            "hard parses sql" => InstanceStat("parse count (hard)"),
+            "executes sql" => InstanceStat("execute count"),
+            "logons" => InstanceStat("logons cumulative"),
+            "rollbacks" => InstanceStat("user rollbacks"),
+            "transactions" => InstanceStat("user commits") is { } commits ? commits + (InstanceStat("user rollbacks") ?? 0) : null,
+            _ => null
+        };
+        return total / ElapsedSec;
+    }
 
     public double? LoadPerTxn(params string[] labels) =>
         Report.Table("Load Profile")?.RowByLabel(labels)?.Num("Per Transaction");
@@ -133,7 +157,7 @@ public sealed class AnalysisContext
 
     public static string P(double? v, int decimals = 1) => v is null ? "n/a" : N(v, decimals) + "%";
 
-    public static string Ms(double? v) => v is null ? "n/a" : v < 1 ? N(v * 1000, 0) + " µs" : N(v, v < 10 ? 2 : 1) + " ms";
+    public static string Ms(double? v) => v is null ? "n/a" : v == 0 ? "less than 0.1 ms" : v < 1 ? N(v * 1000, 0) + " µs" : N(v, v < 10 ? 2 : 1) + " ms";
 
     /// <summary>Human readable duration from seconds ("2.3 hours", "45 minutes").</summary>
     public static string Dur(double? seconds)

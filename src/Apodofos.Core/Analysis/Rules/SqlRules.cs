@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Wissam HANNA
 
+using System.Text.RegularExpressions;
 using Apodofos.Core.Model;
 using static Apodofos.Core.Analysis.AnalysisContext;
 using static Apodofos.Core.Analysis.Rules.RuleHelpers;
@@ -43,8 +44,12 @@ public sealed class SqlRules : IRule
 
             var sqlId = r.Str("SQL Id");
             var elapsed = r.Num("Elapsed Time (s)", "Elapsed Time");
+            // a few seconds of work in a nearly idle database are nothing to tune, whatever their share
+            if (elapsed is < 10 && SeverityMath.LightLoad(ctx)) continue;
             var execs = r.Num("Executions");
             var perExec = r.Num("Elapsed Time per Exec (s)", "Elapsed per Exec");
+            // the report rounds short executions to 0.00: the total and the count still give the time of one
+            if (perExec is null or 0 && elapsed is > 0 && execs is > 0) perExec = elapsed / execs;
             var pctCpu = r.Num("%CPU");
             var pctIo = r.Num("%IO");
             var module = r.Str("SQL Module", "Module");
@@ -90,27 +95,52 @@ public sealed class SqlRules : IRule
             var recs = new List<string>();
             if (isPlsql)
                 recs.Add("This is a PL/SQL call: its time includes the SQL it runs. Look for the child statements from the same module in the other 'SQL ordered by' sections and in 'Top PL/SQL Procedures'.");
+            var perExecShort = RuleHelpers.DurFine(perExec);
+            // a short statement that runs very often: the calls are the problem, not the plan
+            var cheap = !isPlsql && profile == "cpu" && getsPerExec is < 100 && perExec is < 0.01 && execs > 100000;
             // a program that calculates reads little: far fewer block visits per CPU second than any statement that searches data
             var cpuSeconds = (elapsed ?? 0) * cpuShare / 100;
             var totalGets = getsRow.Val("Buffer Gets");
             var calculates = profile == "cpu" && cpuSeconds >= 10 && gets != null && (totalGets is { } g ? g < cpuSeconds * 1000 : isPlsql);
-            if (calculates)
-                recs.Add(isPlsql
+            // a program that glues values into the text of the statements it runs has them compiled anew each time: that is CPU time as well
+            var buildsSql = isPlsql && Regex.IsMatch(text, @"execute\s+immediate[^;]*\|\|", RegexOptions.IgnoreCase);
+            var compiles = ctx.TimeModelPct("hard parse elapsed time") is >= 5;
+            if (buildsSql && compiles)
+                recs.Add("It puts values into the text of the statements that it runs (EXECUTE IMMEDIATE with ||), so the database compiles each of them anew: see the finding on hard parsing. Pass the values with the USING clause instead.");
+            else if (calculates)
+                recs.Add(isPlsql && compiles
+                    ? $"It uses the processor but hardly reads any blocks ({P(pctCpu)} CPU): the time is in the program code, or in compiling the statements that it builds (see the finding on hard parsing). The PL/SQL hierarchical profiler (DBMS_HPROF, included in every edition) shows which of the two."
+                    : isPlsql
                     ? $"It calculates rather than reads ({P(pctCpu)} CPU, hardly any block visits): the time is in the program code. Find the costly lines with the PL/SQL hierarchical profiler (DBMS_HPROF, included in every edition), then move loops into SQL or call the program less often."
                     : $"It calculates rather than reads ({P(pctCpu)} CPU, hardly any block visits): look for functions, conversions or regular expressions applied to every row, and evaluate them fewer times.");
+            else if (cheap)
+                recs.Add($"One execution is already cheap ({N(getsPerExec)} blocks read, {perExecShort}): another plan or index can save little. The number of executions is what costs the time." + (cpuShare < 50 ? " The rest of its time is neither CPU nor I/O" + OtherWaits(ctx, text) : ""));
             else if (profile == "cpu" && !isPlsql) // a PL/SQL block has no execution plan of its own
                 recs.Add($"{(pctCpu >= 50 ? "The statement is CPU-bound" : "CPU is the largest part of its time")} ({P(pctCpu)} CPU). Reduce logical reads: check the execution plan for nested loops over large row sources, missing selective indexes, or functions on indexed columns.");
-            if (profile == "io" && !isPlsql)
+            // ASH names the step of the plan that used the time: a full scan is a concrete lead
+            var isQuery = Regex.IsMatch(text, @"^\s*(select|with)\b", RegexOptions.IgnoreCase);
+            var hinted = !isPlsql && RuleHelpers.ForcesFullScan(text);
+            if (hinted) recs.Insert(0, RuleHelpers.FullHintAdvice);
+            else if (profile is "cpu" or "io" && !isPlsql && ashEvent.Num("% Row Source") is { } inStep && ashActivity is > 0 && inStep >= ashActivity / 2
+                && ashRowSource.StartsWith("TABLE ACCESS", StringComparison.OrdinalIgnoreCase) && ashRowSource.Contains("FULL", StringComparison.OrdinalIgnoreCase))
+                recs.Insert(0, "Start here: ASH shows that most of its time goes into reading whole tables (full scans). Compare the columns of its WHERE clause with the indexes of the table; when it returns few rows, an index on those columns avoids the scan.");
+            else if (!isPlsql && ashEvent.Num("% Row Source", "% RwSrc") is { } sorting && ashActivity is > 0 && sorting >= ashActivity / 2
+                     && Regex.IsMatch(ashRowSource, @"^(SORT|WINDOW|HASH JOIN|HASH -)", RegexOptions.IgnoreCase))
+                recs.Insert(0, $"Start here: ASH shows that most of its time goes into sorting or joining ({ashRowSource}), not into finding the rows. Let fewer and shorter rows reach that step: filter earlier and select only the columns that are needed.");
+            var toTemp = ashEventName.StartsWith("direct path", StringComparison.OrdinalIgnoreCase) && ashEventName.EndsWith("temp", StringComparison.OrdinalIgnoreCase);
+            if (profile == "io" && !isPlsql && toTemp)
+                recs.Add($"Its disk time ({P(pctIo)} I/O) goes to temporary space, because the sort or join does not fit in memory: see the finding on '{ashEventName}'. An index helps only when it returns the rows in the order that is needed.");
+            else if (profile == "io" && !isPlsql)
                 recs.Add($"{(pctIo >= 50 ? "The statement is I/O-bound" : "Disk is the largest part of its time")} ({P(pctIo)} I/O). Reduce physical reads: better indexes, partition pruning, or avoiding full scans of large tables.");
             if (profile == "wait")
                 recs.Add(ashEventName.Length > 0 && !ashEventName.StartsWith("CPU", StringComparison.Ordinal)
                     ? $"Most of its time is neither CPU nor disk. ASH shows it mainly waited on '{ashEventName}': see the matching wait-event finding."
-                    : "Most of its time is neither CPU nor I/O" + OtherWaits(ctx));
+                    : "Most of its time is neither CPU nor I/O" + OtherWaits(ctx, text));
             if (children.Count > 0)
                 recs.Add($"Tune the statements it runs instead: {string.Join(", ", children.Select(c => c.Str("SQL Id")))} (same module, see evidence).");
             if (execs is > 0 && perExec is < 0.01 && execs > 100000)
                 recs.Add($"It runs very often ({N(execs)} times). Even small savings per execution matter, and the application may be able to call it fewer times (caching, array processing).");
-            else if (perExec is >= 1)
+            else if (perExec is >= 1 && profile != "wait" && !isPlsql) // another plan does not shorten a wait, and a program has none
                 recs.Add($"Each execution takes {Dur(perExec)}. Compare the current plan with historical plans (DBMS_XPLAN.DISPLAY_AWR) to detect plan regressions.");
             // A statement that spends its time neither on CPU nor on I/O is waiting (a hot block, a row lock, the cluster): a better plan,
             // an index, fresh statistics or a plan baseline do not remove that wait, so they are not advised until the wait is identified.
@@ -118,7 +148,7 @@ public sealed class SqlRules : IRule
                 recs.Add("If this statement changes a parent table, the wait is a lock on a child table whose foreign key has no index: create that index (see the finding on 'enq: TM - contention'). The plan of this statement is not the problem.");
             else if (profile == "wait")
                 recs.Add("Do not start with an index, a plan change or a plan baseline: they do not remove a wait for a busy block, a lock or another instance. Identify the wait event and the object first, then reduce how many sessions touch the same rows or blocks.");
-            else if (!isPlsql)
+            else if (!isPlsql && !cheap)
             {
                 recs.Add("Run the SQL Tuning Advisor on this SQL_ID and review its recommendations (indexes, SQL profile, restructuring).");
                 recs.Add("Verify that optimizer statistics on the tables involved are current.");
@@ -142,8 +172,8 @@ public sealed class SqlRules : IRule
                 Impact = pct,
                 Title = $"SQL {sqlId} used {P(pct)} of all database time" + (module.Length > 0 ? $" (module {module})" : ""),
                 Plain = $"One {(isPlsql ? "program call (a stored program or batch job, whose time includes the SQL statements it runs)" : "SQL statement")} is responsible for {P(pct)} of the time the database spent on user requests: {execText}." + parallelNote + " "
-                        + (profile == "cpu" ? (pctCpu >= 50 ? "It spends its time mostly working on the CPU" : "The largest part of its time is work on the CPU") + (isPlsql ? ", in its program code and in the statements that it runs." : ", typically by reading far more data from memory than it needs.")
-                           : profile == "io" ? pctIo >= 50 ? "It spends its time mostly on disk reads and writes." : "The largest part of its time is disk reads and writes."
+                        + (profile == "cpu" ? (pctCpu >= 50 ? "It spends its time mostly working on the CPU" : "The largest part of its time is work on the CPU") + (isPlsql ? ", in its program code and in the statements that it runs." : (isQuery ? ", mostly to read data" : "") + (getsPerExec is > 0 ? $" ({N(getsPerExec)} block visits per execution)." : "."))
+                           : profile == "io" ? pctIo >= 50 ? "It spends its time mostly on disk reads and writes" + (toTemp ? " of temporary data." : ".") : "The largest part of its time is disk reads and writes."
                            : (ashEventName.Length > 0 && !ashEventName.StartsWith("CPU", StringComparison.Ordinal) ? $"It spends much of its time waiting ('{ashEventName}')." : "It spends much of its time waiting on something other than CPU or disk.")),
                 WhyItMatters = $"Improving this one statement could recover up to {P(pct)} of database time. That is usually the fastest win available.",
                 Technical = $"From DBA_HIST_SQLSTAT: elapsed {N(elapsed, 1)} s, executions {N(execs)}, elapsed/exec {perExecTechnical}, %CPU {P(pctCpu)}, %IO {P(pctIo)}"
@@ -164,7 +194,7 @@ public sealed class SqlRules : IRule
                     .. children.Select(c => new Evidence("Statement run by it", c.Str("SQL Id"), $"{c.Str("%Total")}% of DB time, {c.Str("Executions")} executions: {(c.Str("SQL Text").Length > 90 ? c.Str("SQL Text")[..90] : c.Str("SQL Text"))}"))
                 ],
                 Recommendations = recs,
-                Sql = [.. BuildSql(ctx, sqlId, module, isPlsql, taskName, profile == "wait")],
+                Sql = [.. BuildSql(ctx, sqlId, module, isPlsql, taskName, profile == "wait").Select(s => InContainer(s, RuleHelpers.Container(r)))],
                 Docs = [D.SqlTuningAdvisor, D.DbmsXplan, D.GatherStats, D.PlanManagement, D.DbmsSpm],
                 SourceViews = ["DBA_HIST_SQLSTAT", "DBA_HIST_SQLTEXT", "DBA_HIST_SQL_PLAN"],
                 TableRefs = [t.Id],
@@ -175,10 +205,13 @@ public sealed class SqlRules : IRule
     }
 
     /// <summary>The waits of the whole report that are neither disk reads nor CPU: one of them holds back a statement that waits, and the report has no figure per statement.</summary>
-    private static string OtherWaits(AnalysisContext ctx)
+    private static string OtherWaits(AnalysisContext ctx, string text)
     {
+        var plainQuery = Regex.IsMatch(text, @"^\s*(select|with)\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(text, @"\bfor\s+update\b", RegexOptions.IgnoreCase);
         var events = ctx.Report.TableStartingWith("Top 10 Foreground Events", "Top 5 Timed Foreground Events", "Top 5 Timed Events", "Top Timed Events", "Foreground Wait Events")?.DataRows
             .Select(e => (Name: e.Str("Event"), Class: e.Str("Wait Class"), Pct: e.Num("% DB time", "%DB time", "% DB Time", "% Total Call Time") ?? 0))
+            // a query without FOR UPDATE never waits for a row or table lock
+            .Where(e => !(plainQuery && e.Name.StartsWith("enq: T", StringComparison.OrdinalIgnoreCase)))
             .Where(e => e.Name.Length > 0 && e.Pct >= 1 && !e.Name.Contains("CPU", StringComparison.OrdinalIgnoreCase) && !e.Class.Contains("I/O", StringComparison.OrdinalIgnoreCase)
                 && !e.Name.StartsWith("db file", StringComparison.OrdinalIgnoreCase) && !e.Name.StartsWith("direct path", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(e => e.Pct).Take(3).ToList() ?? [];
@@ -186,6 +219,10 @@ public sealed class SqlRules : IRule
             ? ". No wait of this kind reaches 1% of DB time in the report, so it was probably queueing for a processor: see the CPU findings."
             : $". The report does not say which event this statement waited on; the largest waits of this kind are {string.Join(", ", events.Select(e => $"'{e.Name}' ({P(e.Pct)} of DB time)"))}: see their findings.";
     }
+
+    /// <summary>From the root of a container database the statements about SQL of a pluggable database return nothing.</summary>
+    private static SqlSnippet InContainer(SqlSnippet s, string container) => container.Length == 0 || container.Equals("CDB$ROOT", StringComparison.OrdinalIgnoreCase)
+        ? s : s with { Caution = $"Run it in the pluggable database {container}." + (string.IsNullOrEmpty(s.Caution) ? "" : " " + s.Caution) };
 
     private static string PerExecutionTime(AnalysisContext ctx, double? seconds) =>
         DurFine(seconds);
@@ -239,7 +276,7 @@ public sealed class SqlRules : IRule
                           DBMS_OUTPUT.PUT_LINE(n || ' plan(s) loaded');
                         END;
                         /
-                        """, "Use only after the plan history query shows which plan_hash_value performs best. DBMS_SPM.LOAD_PLANS_FROM_AWR is available from 12.2.")
+                        """, "Use only after the plan history query shows which plan_hash_value performs best. DBMS_SPM.LOAD_PLANS_FROM_AWR is available from 12.2." + (ctx.Info.IsCdb == true ? " When only the root of the container database takes snapshots, it fails in the pluggable database with ORA-13769: load the plan there from the shared pool instead (DBMS_SPM.LOAD_PLANS_FROM_CURSOR_CACHE), while the good plan is in use." : ""))
             : new SqlSnippet("5. Fix a known good plan with a SQL plan baseline (via a SQL tuning set; releases before 12.2)", $"""
                         DECLARE
                           cur DBMS_SQLTUNE.SQLSET_CURSOR;
@@ -328,7 +365,7 @@ public sealed class SqlRules : IRule
         if (t == null || ctx.ElapsedSec is not > 0) return;
         var hot = t.DataRows
             .Where(r => r.Num("Parse Calls") is { } p && r.Num("Executions") is { } e && e > 0 && p / e > 0.9 && p / ctx.ElapsedSec > 10
-                && !OracleOwn.IsStatement(OracleOwn.TextOf(ctx, r))) // the application cannot keep Oracle's own cursors open
+                && !OracleOwn.IsNotFromTheApplication(ctx, r)) // the application cannot keep Oracle's own cursors open
             .Take(5).ToList();
         if (hot.Count == 0) return;
         ctx.Add(new Finding
@@ -369,7 +406,7 @@ public sealed class SqlRules : IRule
                 TableRefs = [t.Id],
                 ChartRefs = ["top-sql-execs"]
             });
-        var chatty = frequent.Where(r => (r.Num("Rows per Exec") ?? 1) < 1.5 && !OracleOwn.IsStatement(OracleOwn.TextOf(ctx, r))).Take(5).ToList();
+        var chatty = frequent.Where(r => (r.Num("Rows per Exec") ?? 1) < 1.5 && !OracleOwn.IsNotFromTheApplication(ctx, r)).Take(5).ToList();
         if (chatty.Count == 0) return;
         ctx.Add(new Finding
         {

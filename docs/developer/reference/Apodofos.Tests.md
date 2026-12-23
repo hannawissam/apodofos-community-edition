@@ -63,6 +63,26 @@ Runs the real apodofos CLI (built on demand) as a child process.
 - `void ExitCode0_HeaderHasNoEmptyInstanceParentheses()`
 - `void JsonCarriesTheReliabilityFields()`
 
+## ContainerTextLayoutTests
+
+*class* in `tests/Apodofos.Tests/ContainerTextLayoutTests.cs`
+
+The 80-column text layout of a 19c container database: headings repeated on every page, entries printed over several lines, the container on a line of its own, names cut off. Synthetic reports, invented names and figures.
+
+- `void ATableThatContinuesOnTheNextPageIsOneTable()`
+- `void ALoadProfilePrintedDirectlyUnderAnotherTableIsReadAndTheOtherTableKeepsItsRows()`
+- `void SqlTextIsJoinedWithoutBreakingWordsAndTheContainerHasItsOwnColumn()`
+- `void EntriesPrintedOverTwoLinesBecomeOneRow()`
+- `void ShortenedHeadingsAndNamesGetTheirFullForm()`
+- `void TheParametersOfTheInstanceWinOverThoseOfAPluggableDatabase()`
+- `void ActivitySectionsWithThreeAndFourHeadingLinesAreRead()`
+- `void TheAddmReportBehindTheReportIsNotReadAsTables()`
+- `void TheHiddenCauseIsFoundInBothReports()`
+- `void AReportThatOracleCouldNotFinishIsCalledIncomplete()`
+- `void OraclesOwnStatementsAreTold(string sql, bool own)`
+- `void EventNamesThatWereCutOffAreCompletedOnlyWhenOneEventFits()`
+- `void ACutOffObjectNameIsSearchedByItsBeginning()`
+
 ## CoverageTests
 
 *class* in `tests/Apodofos.Tests/CoverageTests.cs`
@@ -266,6 +286,17 @@ Number-format handling: the same report rendered in US, German, French (NBSP and
 - `void MonthNamesOfEveryLanguageMapToTheRightMonth(string text, int month)`
 - `void TwelveHourClocksAreRead(string text, int hour)`
 - `void GarbageIsRejectedWithoutThrowing(string text)`
+
+## NeverConnectsTests
+
+*class* in `tests/Apodofos.Tests/NeverConnectsTests.cs`
+
+The Community Edition reads report files. It never connects to a database, never collects live data and never connects to the internet. These tests fail as soon as code or a package that could do so is added.
+
+- `void OnlyTheKnownPackagesAreUsed()`
+- `void NoCodeOpensAConnection()`
+- `void TheAnalysisIsBuiltWithoutNetworkOrDatabaseLibraries(string assembly)`
+- `void TheLocalWindowListensOnThisComputerOnly()`
 
 ## NoPlaceholderTests
 
@@ -516,6 +547,14 @@ Static review of every SQL snippet the rules emit (no database needed): structur
 - `void LinterCatchesKnownBadPatterns()`
 - `void EverySqlSnippetPassesTheLint()`
 
+## StandaloneProjectTests
+
+*class* in `tests/Apodofos.Tests/StandaloneProjectTests.cs`
+
+This repository is a project of its own: nothing in the code, the tools, the build or the tests refers to, copies from or passes anything to another product. Only the legal and privacy texts may say that another product exists.
+
+- `void NothingRefersToAnotherProduct()`
+
 ## StatspackTests
 
 *class* in `tests/Apodofos.Tests/StatspackTests.cs`
@@ -696,6 +735,32 @@ The application says the truth: every recommendation answers its own finding, an
 - `void Only_a_command_that_changes_something_gets_the_checks()`
 - `void Plan_baselines_need_no_pack_and_only_what_reads_the_repository_is_labelled()`
 - `static List<string> Violations(AnalysisResult analysis)` — What contradicts the rule in one analysis; empty when nothing does.
+
+## TruthfulFindingsTests
+
+*class* in `tests/Apodofos.Tests/TruthfulFindingsTests.cs`
+
+Each test is a statement that would be wrong: the report is built so that the true cause is known, and the analysis must name it and must not claim anything else. All figures are invented.
+
+- `void A_comment_in_a_script_shows_a_name_with_one_dot_and_the_statement_keeps_two()`
+- `void TimeSpentQueuingForAProcessorIsNamedAlthoughNoWaitIsRecorded()`
+- `void ASmallRestOfDbTimeIsNoQueue()`
+- `void SamplesThatContradictTheQueueWin()`
+- `void SlowCommitsAreReadFromTheBucketThatStartsAt32Milliseconds(string fast, string slow, bool expected)`
+- `void ACheapStatementThatRunsVeryOftenIsAnsweredWithFewerRuns()`
+- `void AStatementThatWaitsForALockGetsNoPlanAdvice()`
+- `void LockAttemptsThatDoNotWaitDoNotNameTheObject(bool withSamples)`
+- `void AQueryIsNotSaidToWaitForARowLock()`
+- `void SlowRedoWritesProveSlowStorageOnlyWhenProcessorsWereFree(double sessions, bool contended)`
+- `void AFullHintIsNamedAsTheCauseOfTheScan()`
+- `void AProgramThatBuildsItsStatementsIsNotCalledACalculation()`
+- `void WaitsForTheDictionaryCacheThatComeFromASequenceAreAnsweredWithTheSequence()`
+- `void RedoLogsAreJudgedByTheRedoBetweenTwoSwitches()`
+- `void OneSwitchInAShortPeriodIsNoRate()`
+- `void AQuietDatabaseGetsNoAdviceAboutSecondsOfWork()`
+- `void OneSeriousProblemIsEnoughForTheScore(Severity severity, int most)`
+- `void ATemporaryFileIsNoHotDataFile()`
+- `void BlockersOfAMutexHaveNoTransactionToShorten()`
 
 ## UiLayoutTests
 

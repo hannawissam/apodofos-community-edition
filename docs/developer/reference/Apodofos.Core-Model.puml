@@ -41,7 +41,7 @@ class AwrReport {
   string NumberFormatNote
   (int European, int Invariant) NumberVotes
   bool Truncated
-  ... 8 more
+  ... 10 more
 }
 class AwrTable {
   required string Id

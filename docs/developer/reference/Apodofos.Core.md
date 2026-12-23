@@ -58,7 +58,7 @@ Shared state and helpers for the rules.
 - `Finding Add(Finding f)`
 - `bool HasFinding(string category, string titleFragment)`
 - `string? Param(string name)`
-- `double? LoadPerSec(params string[] labels)` — Load Profile "per second" value by label.
+- `double? LoadPerSec(params string[] labels)` — Load Profile "per second" value by label. A rate of the Load Profile; when the report leaves the column blank, the rate is computed from the totals and the length of the period.
 - `double? LoadPerTxn(params string[] labels)`
 - `double? Eff(string key)`
 - `double? TimeModelPct(string statistic)` — Time Model "% of DB Time" for a statistic.
@@ -83,6 +83,7 @@ Runs every IRule in this assembly (discovered by reflection, so new rule classes
 - `static string Version` — The version this assembly was built with (Directory.Build.props), without build metadata. Printed on reports, so there is no made-up fallback: empty when it cannot be read.
 - `static IReadOnlyList<IRule> DiscoverRules()`
 - `static AnalysisResult Analyze(AwrReport report)`
+- `static int Score(List<Finding> findings)` — 100 minus the weight of every finding. One serious problem is enough to make a database unhealthy, however well the rest works: a critical finding keeps the score below 60, a high one below 75, so the headline never contradicts the findings.
 
 ## ActionItem
 
@@ -444,9 +445,11 @@ One central place that decides which generated SQL and advice needs an Oracle li
 What belongs to Oracle itself: the statements that the database runs on its own dictionary, and the schemas that it maintains. They are symptoms of something else. Blaming the application for such a statement, or advising a change of such an object, is a wrong diagnosis.
 
 - `static bool IsStatement(string? text)`
+- `static bool StatisticsJobRan(AnalysisContext ctx)` — True when the automatic job that gathers optimizer statistics ran in the period of the report.
 - `static bool IsSchema(string? owner)`
 - `static double PerSecond(AnalysisContext ctx, string table, string column)` — Per second, how often Oracle's own statements in this section ran or were parsed; the report lists only the top ones, so it is a lower limit.
 - `static string TextOf(AnalysisContext ctx, AwrRow row)`
+- `static bool IsNotFromTheApplication(AnalysisContext ctx, AwrRow row)` — True when nothing in the row says that the application sent the statement: it is Oracle's own, or it ran in the root of a container database without a module, or the text report cut it off before the first table.
 - `static string Cause(string text)` — What makes Oracle run this statement often, and what can be done about it.
 - `static void Apply(AnalysisContext ctx)` — A top statement that is Oracle's own gets no tuning advice: it has no application to change and its tables must not be indexed.
 
@@ -578,6 +581,7 @@ Rules added after the coverage review (docs/coverage-matrix.md): sections the pa
 
 - `string Name`
 - `void Evaluate(AnalysisContext ctx)`
+- `static double? SlowShare(AnalysisContext ctx, string eventName)` — Share of the waits of an event that took 32 ms or longer. The buckets differ between releases (up to 1 s in one table, or several tables: up to 512 us, 64 us, 32 ms, 2 s), so they are read from the headings. Null when no table has a limit at 32 ms.
 
 ## IRule
 
@@ -617,6 +621,15 @@ Small null-safe helpers shared by the rules (AwrRow is a struct, so FirstOrDefau
 - `static double? ForegroundEventPct(AnalysisContext ctx, string eventName)`
 - `static double? WaitClassPct(AnalysisContext ctx, string waitClass)` — Share of DB time of a wait class (Foreground Wait Class / Wait Classes by Total Wait Time).
 - `static int SegmentValueColumn(AwrTable seg)` — Column holding the measured value of a "Segments by ..." table (the column just before %Total / % of Capture).
+- `static bool EnoughSamples(AnalysisContext ctx, double pct)` — True when the ASH figures of an AWR report rest on enough samples: it keeps one sample of an active session every ten seconds, so a share of a short or quiet period can stand for one or two samples, and that proves nothing.
+- `static bool ProcessorsContended(AnalysisContext ctx)` — True when the processors were contended: a full server, sessions held back by Resource Manager, or far more active sessions than CPUs. The background processes then wait for a processor as well, and that time is inside the waits they report.
+- `static double? BufferClassesCover(AnalysisContext ctx)` — The part of the buffer busy waits that 'Buffer Wait Statistics' accounts for (0 to 1); null when the section or a figure is missing. A report taken in the root of a container database counts the waits of all databases but the blocks of the root only.
+- `static bool ForcesFullScan(string text)` — True when the statement itself orders the full scan with a hint: then no index and no statistics change its plan.
+- `const string FullHintAdvice`
+- `static bool IsShortHold(string eventName)` — Latches, mutexes and busy blocks are held for an instant by whoever uses them: the sessions that ASH names as blockers of such a wait hold no lock and have no transaction to shorten. The finding on the wait itself says what to do.
+- `static bool IsCut(string name)` — True for a name that the text report cut off (marked with an ellipsis by the reader).
+- `static string CutName(string name)` — The part of the name that the report shows.
+- `static string NameEquals(string column, string name)` — The condition that finds an object by its name; a name that the report cut off is searched by its beginning.
 - `static string SegmentName(AwrRow r)`
 - `static string Container(AwrRow r)` — The 'PDB Name' / 'Container Name' of a row (CDB reports), empty otherwise.
 - `static bool IsPlsqlText(string text)` — True for PL/SQL blocks and CALL statements (their elapsed time includes the SQL they run).
@@ -661,6 +674,7 @@ Overall load (CPU demand vs capacity), host I/O wait, Load Profile, Instance Eff
 
 - `string Name`
 - `void Evaluate(AnalysisContext ctx)`
+- `static string SequencesInUse(AnalysisContext ctx)` — The sequences named in the statements that ran most often, busiest first.
 - `static List<Evidence> RatioEvidence(AnalysisContext ctx)`
 
 ## CdbNoteRules
@@ -973,6 +987,15 @@ References to the official Oracle Database 19c documentation the rules are based
 - `static readonly DocRef VWaitStat`
 - `static readonly DocRef VSystemEvent`
 
+## WaitClasses
+
+*class* in `src/Apodofos.Core/Knowledge/WaitClasses.cs`
+
+The wait class of every wait event of Oracle Database 19c. Statspack prints no class, and it cuts long event names off.
+
+- `static string FullName(string name)` — The full name of an event that the report cut off; the name itself when it is complete, unknown or fits several events.
+- `static string? Of(string name)` — The class of an event, also of one that was cut off when every event that fits has the same class; null when it is not known.
+
 ## WaitEventInfo
 
 *class* in `src/Apodofos.Core/Knowledge/WaitEventKnowledge.cs`
@@ -1025,8 +1048,10 @@ Parsed AWR report: header info plus every table found in the report.
 - `AwrTable? TableStartingWith(params string[] prefixes)`
 - `AwrTable? TableWithColumns(params string[] columns)` — First table whose headers contain all the given columns.
 - `Dictionary<string, double> EfficiencyPercentages()` — Instance Efficiency is a 4-column key/value grid; this flattens it.
+- `AwrTable? ParameterTable()` — The parameters of the instance. Reports of a container database (19c) print them as "Parameters modified by this container" and the settings of the pluggable databases in a table of their own.
+- `static bool IsPdbParameter(string? container)` — True when a row of ParameterTable holds the setting of a pluggable database, not of the instance.
 - `Dictionary<string, string> InitParameters()` — init.ora parameter name -> begin value (lower-case names).
-- `Dictionary<string, string> SqlTexts()` — SQL Id -> SQL text, from "Complete List of SQL Text".
+- `Dictionary<string, string> SqlTexts()` — SQL Id -> SQL text, from "Complete List of SQL Text"; text reports have no such list, there the text printed with the statement is used.
 
 ## AwrReportFormat
 
@@ -1179,6 +1204,7 @@ Parses AWR reports produced by awrrpt.sql / awrrpti.sql / DBMS_WORKLOAD_REPOSITO
 
 Fills AwrReportInfo from the header tables (same shape in HTML and text reports).
 
+- `static void TidySessionIds(AwrReport report)` — "132,61228( 1)" and "616, 596" become "132,61228(1)" and "616,596": one spelling in every section and format.
 - `static void Populate(AwrReport report)`
 
 ## AwrFormatException
@@ -1203,6 +1229,8 @@ Detects the report format and dispatches to the right parser. Never touches the 
 Parser for AWR plain-text reports (awrrpt.sql with report_type = 'text'). Fixed-width tables are located through their "----- ------" ruler lines, which define the column boundaries (only dash groups are columns; the area left of the first group is an implicit label column). Column headings are the 1-3 lines above the ruler (or the "~~~~" line itself) and each heading word belongs to the column whose territory contains its first character. Key/value grids such as "Instance Efficiency Percentages" are read via "Label: value" pairs. Titles lose their "DB/Inst: ... Snaps: a-b" suffix, "->" note lines are skipped, the extra "Module:" / SQL text lines of the "SQL ordered by" sections are attached to their row, and the two stacked rulers of Tablespace / File IO Stats are merged into one row per object. The parser never throws; unknown shapes become best-effort tables. A minimal HTML rendering is produced so the report can still be shown side by side.
 
 - `static AwrReport Parse(string text, string sourcePath = "")`
+- `static string FullStatistic(string name)` — The full name of a statistic that the page cut off, when one name fits.
+- `static void CompleteEventNames(AwrReport report)` — The page cuts names off ("enq: TX - row lock content", "Concurre"): the full names let the sections be compared.
 - `static List<string> BuildHeaders(List<List<Token>> headingLines, List<Column> cols)`
 - `static List<Token> Tokens(string line)`
 - `static bool IsDashRuler(string line)`
@@ -1331,6 +1359,41 @@ Turns the bytes of a report file into text without damaging accented characters.
 
 - `static string Decode(byte[] bytes)`
 - `static string ReadFile(string path)` — Reads a file (shared read/write, so a report still open in another program can be read) and decodes it.
+
+## Entry
+
+*class* in `src/Apodofos.Core/Parsing/StackedSectionReader.cs`
+
+An entry while its lines are still being read.
+
+- `string[] Cells`
+
+## Level
+
+*record* in `src/Apodofos.Core/Parsing/StackedSectionReader.cs`
+
+One heading/ruler pair of the section.
+
+- `(List<AwrTextParser.Column> Columns, List<string> Headers)` — constructor
+
+## Result
+
+*record* in `src/Apodofos.Core/Parsing/StackedSectionReader.cs`
+
+The rows and headings read from a section.
+
+- `(List<string> Headers, List<string[]> Rows)` — constructor
+
+## StackedSectionReader
+
+*class* in `src/Apodofos.Core/Parsing/StackedSectionReader.cs`
+
+Reads the activity sections that Oracle prints over several lines per entry in plain-text reports (Top SQL with Top Events, Top Sessions, Top DB Objects, Top PL/SQL Procedures ...). Such a section carries two to four stacked heading/ruler pairs ("levels"); every entry then prints one line per level, followed by the SQL text and, in a multitenant database, the container name. Values equal to those of the entry above are left blank, so a blank leading cell means "same as above". Each entry becomes one row, as in the HTML report.
+
+- `static readonly HashSet<string> Titles` — The sections printed this way, in AWR and ASH text reports.
+- `static bool IsClosing(string line)` — True for the indented dash line that closes a section.
+- `static Result? Read(string[] lines, int from, int to)` — Reads the section whose lines run from from (after its title) to to (exclusive).
+- `static string JoinWrapped(string text, int previousLength, string line)` — Joins the lines of a wrapped SQL statement. Oracle cuts the statement every 80 characters, in the middle of a word if need be: a line that fills the page width continues without a space, a shorter one ended in a space or a line break.
 
 ## StatspackNormalizer
 

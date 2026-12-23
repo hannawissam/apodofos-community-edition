@@ -348,8 +348,12 @@ public static class WaitEventKnowledge
                 """),
                 new("Spread a hot right-growing index (choose one approach)", """
                 -- Option A: hash-partition the index (Enterprise Edition + Partitioning option)
+                -- The columns are indexed already, so the new index starts invisible (12c and later) and then takes over:
                 CREATE INDEX owner.idx_name_hp ON owner.table_name (key_col)
-                  GLOBAL PARTITION BY HASH (key_col) PARTITIONS 16 ONLINE;
+                  GLOBAL PARTITION BY HASH (key_col) PARTITIONS 16 ONLINE INVISIBLE;
+                ALTER INDEX owner.idx_name INVISIBLE;
+                ALTER INDEX owner.idx_name_hp VISIBLE;
+                -- when the new index has proven itself:  DROP INDEX owner.idx_name;
                 -- Option B: reverse key index (range scans on key_col can no longer use it)
                 ALTER INDEX owner.idx_name REBUILD REVERSE ONLINE;
                 -- Feeding sequence: increase cache
@@ -768,7 +772,7 @@ public static class WaitEventKnowledge
     /// <summary>Plain-English description of the Oracle wait classes (Database Reference: Classes of Wait Events).</summary>
     public static (string Plain, string Advice) WaitClass(string waitClass) => waitClass.Trim().ToLowerInvariant() switch
     {
-        "user i/o" => ("Waiting for data to be read from disk by user sessions.", "Tune SQL with the most physical reads and check storage latency."),
+        "user i/o" => ("Waiting for disk reads and writes of user sessions, temporary data included.", "Tune SQL with the most physical reads and check storage latency."),
         "system i/o" => ("Background processes writing logs and data files to disk.", "Check redo and data file write latency."),
         "concurrency" => ("Sessions competing for the same internal resources (blocks, latches, mutexes).", "Find the hot objects and SQL; this usually needs design changes."),
         "application" => ("Waits caused by application behaviour, mostly row locks held by other users.", "Shorten transactions and fix locking patterns in the application."),

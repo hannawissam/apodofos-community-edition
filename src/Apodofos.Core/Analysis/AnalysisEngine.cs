@@ -169,18 +169,21 @@ public static class AnalysisEngine
         NumberFormat = r.NumberFormatNote
     };
 
+    /// <summary>
+    /// 100 minus the weight of every finding. One serious problem is enough to make a database unhealthy, however well the rest
+    /// works: a critical finding keeps the score below 60, a high one below 75, so the headline never contradicts the findings.
+    /// </summary>
+    internal static int Score(List<Finding> findings)
+    {
+        var score = 100 - findings.Sum(f => f.Severity switch { Severity.Critical => 25, Severity.High => 10, Severity.Medium => 4, Severity.Low => 1, _ => 0 });
+        var limit = findings.Any(f => f.Severity == Severity.Critical) ? 59 : findings.Any(f => f.Severity == Severity.High) ? 74 : 100;
+        return Math.Clamp(score, 0, limit);
+    }
+
     private static HealthSummary BuildHealth(AnalysisContext ctx, List<Finding> findings)
     {
         var counts = Enum.GetValues<Severity>().ToDictionary(s => s.ToString(), s => findings.Count(f => f.Severity == s));
-        var score = 100 - findings.Sum(f => f.Severity switch
-        {
-            Severity.Critical => 25,
-            Severity.High => 10,
-            Severity.Medium => 4,
-            Severity.Low => 1,
-            _ => 0
-        });
-        score = Math.Clamp(score, 0, 100);
+        var score = Score(findings);
         var grade = score switch { >= 90 => "A", >= 75 => "B", >= 60 => "C", >= 40 => "D", _ => "F" };
         var actionable = findings.Where(f => f.Severity <= Severity.Low).ToList();
         var top = actionable.FirstOrDefault();
@@ -189,7 +192,7 @@ public static class AnalysisEngine
         {
             >= 90 => "The database looks healthy in this period.",
             >= 75 => "The database is in reasonable shape, with a few things worth improving.",
-            >= 60 => "The database shows several performance problems that are worth fixing.",
+            >= 60 => "The database shows performance problems that are worth fixing.",
             >= 40 => "The database has significant performance problems.",
             _ => "The database has serious performance problems that need urgent attention."
         };
