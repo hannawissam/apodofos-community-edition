@@ -223,7 +223,7 @@ public class TruthfulFindingsTests
     [InlineData(Severity.High, 74)]
     [InlineData(Severity.Medium, 96)]
     public void OneSeriousProblemIsEnoughForTheScore(Severity severity, int most) =>
-        Assert.Equal(most, AnalysisEngine.Score([new Finding { Severity = severity, Category = "x", Title = "x", Plain = "x" }]));
+        Assert.Equal(most, Verdict.Score([new Finding { Severity = severity, Category = "x", Title = "x", Plain = "x" }]));
 
     [Fact]
     public void ATemporaryFileIsNoHotDataFile()

@@ -49,7 +49,7 @@ Ready-made synthetic reports to try are in `tests/Apodofos.Tests/TestData/`.
 1. A shell (desktop, browser or command line) gets a file path.
 2. `ReportLoader` and `ReportProviderRegistry` read the file, detect the character set and ask each `IReportProvider` whether it recognises the content.
 3. The provider's loader and parser turn the report into an `AwrReport`: header facts plus every table of the report as `AwrTable` (headers and rows of text). Report HTML is sanitised.
-4. `AnalysisEngine` runs every `IRule` that applies to the report kind. Rules add `Finding` objects. Then come the cross-checks, severity guard, charts, root causes, the "Fix first" plan, the health score and documentation links.
+4. `AnalysisEngine` runs every `IRule` that applies to the report kind. Rules add `Finding` objects. Then come the cross-checks, severity guard, charts, root causes, the "Fix first" plan, the health score and documentation links. `Verdict` makes the score, grade and headline for every report type: the severities count, and so does the largest proven share of time.
 5. `DashboardBuilder` puts the user interface, the result as JSON and the sanitised report into one self-contained HTML page.
 6. The shell shows the page. The page sends actions (open, export, copy, print) back through `HostMessageRouter`.
 
@@ -179,7 +179,7 @@ Follow `docs/release.md`: set `<Version>` in `Directory.Build.props`, update `RE
 
 # Where the project stands
 
-Read `RELEASE-NOTES.md` for the features. Version 1.3.3 is the current release at the time of writing. It reads AWR, ASH and Statspack reports and ships a Windows desktop application (installer and portable zip), a command line for Windows and Linux, and a browser shell for Linux.
+Read `RELEASE-NOTES.md` for the features. Version 1.3.4 is the current release at the time of writing. It reads AWR, ASH and Statspack reports and ships a Windows desktop application (installer and portable zip), a command line for Windows and Linux, and a browser shell for Linux.
 
 Known limits and natural next steps:
 
