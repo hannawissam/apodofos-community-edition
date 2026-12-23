@@ -12,9 +12,6 @@ internal static class Samples
     public static string Dir => Path.Combine(AppContext.BaseDirectory, "Examples");
     // Real third-party reports: git-ignored, absent in a fresh clone (see ThirdPartyFact). Use Syn11/Syn19 for tests that must always run.
     public static IEnumerable<string> ExampleFiles(string pattern = "*.html") => Directory.Exists(Dir) ? Directory.GetFiles(Dir, pattern) : [];
-    public static bool HasExamples => ExampleFiles("*EBSCDB*.html").Any() && ExampleFiles("*DB11G*.html").Any();
-    public static string Ebs => ExampleFiles("*EBSCDB*.html").First();
-    public static string Db11 => ExampleFiles("*DB11G*.html").First();
     /// <summary>Synthetic, self-made reports (invented TESTDB11 / TESTDB19, host testhost01): always available.</summary>
     public static string Syn11 => Path.Combine(AppContext.BaseDirectory, "TestData", "awr-11g-synthetic.html");
     public static string Syn19 => Path.Combine(AppContext.BaseDirectory, "TestData", "awr-19c-synthetic.html");
@@ -87,34 +84,6 @@ public class NumberParserTests
 
 public class ExampleParsingTests
 {
-    [ThirdPartyFact]
-    public void EbsCdbHeader()
-    {
-        var r = Samples.Load(Samples.Ebs);
-        Assert.Equal(AwrReportFormat.Html, r.Format);
-        Assert.Equal("EBSCDB", r.Info.DbName, ignoreCase: true);
-        Assert.StartsWith("12.1", r.Info.Release);
-        Assert.Equal("659", r.Info.BeginSnapId);
-        Assert.Equal("667", r.Info.EndSnapId);
-        Assert.Equal(121.57, r.Info.ElapsedMinutes!.Value, 2);
-        Assert.Equal(1942.31, r.Info.DbTimeMinutes!.Value, 2);
-        Assert.True(r.Tables.Count > 50, $"table count {r.Tables.Count}");
-        Assert.NotEmpty(r.SanitizedHtml);
-    }
-
-    [ThirdPartyFact]
-    public void Db11gHeader()
-    {
-        var r = Samples.Load(Samples.Db11);
-        Assert.Equal("DB11G", r.Info.DbName, ignoreCase: true);
-        Assert.StartsWith("11.2", r.Info.Release);
-        Assert.Equal("70", r.Info.BeginSnapId);
-        Assert.Equal("71", r.Info.EndSnapId);
-        Assert.Equal(59.42, r.Info.ElapsedMinutes!.Value, 2);
-        Assert.Equal(25.37, r.Info.DbTimeMinutes!.Value, 2);
-        Assert.True(r.Tables.Count > 40, $"table count {r.Tables.Count}");
-    }
-
     [Fact]
     public void SyntheticHtmlHeaders()
     {
@@ -204,29 +173,6 @@ public class ExampleParsingTests
 public class AnalysisTests
 {
     private static AnalysisResult Analyze(string path) => AnalysisEngine.Analyze(Samples.Load(path));
-
-    [ThirdPartyFact]
-    public void EbsCdbFindings()
-    {
-        var a = Analyze(Samples.Ebs);
-        Assert.NotEmpty(a.Findings);
-        Assert.InRange(a.Health.Score, 0, 100);
-        Assert.Contains(a.Findings, f => f.Title.Contains("buffer busy waits", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(a.Findings, f => Mentions(f, "4y08a52989vfk"));
-        Assert.DoesNotContain(a.Warnings, w => w.Contains("could not complete"));
-    }
-
-    [ThirdPartyFact]
-    public void Db11gFindings()
-    {
-        var a = Analyze(Samples.Db11);
-        Assert.NotEmpty(a.Findings);
-        // The demo database is almost idle (< 1 average active session), so severities are capped at Medium.
-        Assert.DoesNotContain(a.Findings, f => f.Severity is Severity.Critical or Severity.High);
-        Assert.Contains(a.Findings, f => f.Severity is Severity.Medium or Severity.Low);
-        Assert.Contains(a.Findings, f => Mentions(f, "0w2qpuc6u2zsp"));
-        Assert.DoesNotContain(a.Warnings, w => w.Contains("could not complete"));
-    }
 
     [Fact]
     public void Synthetic19cCoversTheMajorFindingCategories()

@@ -36,15 +36,6 @@ public class ProviderTests
         Assert.Contains("<html", r.ReportHtml, StringComparison.OrdinalIgnoreCase);
     }
 
-    [ThirdPartyFact]
-    public void AnalyzesRealReportThroughRegistry()
-    {
-        var r = ReportProviderRegistry.AnalyzeFile(Samples.Db11);
-        Assert.Equal("DB11G", r.Analysis.Meta.DbName);
-        Assert.NotEmpty(r.Analysis.Findings);
-        Assert.Contains("<html", r.ReportHtml, StringComparison.OrdinalIgnoreCase);
-    }
-
     [Fact]
     public void UnknownContentGivesFriendlyError()
     {

@@ -310,8 +310,6 @@ The Community Edition reads report files. It never connects to a database, never
 
 *class* in `tests/Apodofos.Tests/ParsingTests.cs`
 
-- `void EbsCdbFindings()`
-- `void Db11gFindings()`
 - `void Synthetic19cCoversTheMajorFindingCategories()`
 - `void Synthetic11gIsAnIdleDatabaseWithMediumAtMostFindings()`
 - `void ResultIsComplete(string path)`
@@ -321,8 +319,6 @@ The Community Edition reads report files. It never connects to a database, never
 
 *class* in `tests/Apodofos.Tests/ParsingTests.cs`
 
-- `void EbsCdbHeader()`
-- `void Db11gHeader()`
 - `void SyntheticHtmlHeaders()`
 - `void TableIdsAreUnique()`
 - `void SanitiserRemovesScriptsAndHandlers()`
@@ -346,9 +342,6 @@ The Community Edition reads report files. It never connects to a database, never
 
 - `static string Dir`
 - `static IEnumerable<string> ExampleFiles(string pattern = "*.html")`
-- `static bool HasExamples`
-- `static string Ebs`
-- `static string Db11`
 - `static string Syn11` — Synthetic, self-made reports (invented TESTDB11 / TESTDB19, host testhost01): always available.
 - `static string Syn19`
 - `static IEnumerable<string> AllHtml()` — Both synthetic reports plus every real example that is present.
@@ -460,7 +453,6 @@ Product identity ("Apodofos" is the brand, a product is "Apodofos <Tool>"), the 
 
 - `void OracleProviderIsRegisteredByDefault()`
 - `void AnalyzesSyntheticReportThroughRegistry()`
-- `void AnalyzesRealReportThroughRegistry()`
 - `void UnknownContentGivesFriendlyError()`
 - `void AdditionalProvidersPlugIn()`
 
@@ -694,22 +686,21 @@ Renders parsed report tables in the layout of Oracle's awrrpt.sql text output (t
 
 *class* in `tests/Apodofos.Tests/ThirdParty.cs` — extends or implements FactAttribute
 
-- `ThirdPartyFactAttribute(ThirdPartyNeed need = ThirdPartyNeed.ExamplesFolder)`
+- `ThirdPartyFactAttribute(ThirdPartyNeed need = ThirdPartyNeed.LocalCorpus)`
 
 ## ThirdPartyNeed
 
 *enum* in `tests/Apodofos.Tests/ThirdParty.cs`
 
-Third-party Oracle sample reports (copyrighted by their owners) are git-ignored and never part of the repository, so a fresh clone does not have them. Tests that assert facts about those real reports use these attributes and are reported as skipped (with the reason) when the files are absent; on a maintainer machine that has them they run normally.
+Third-party Oracle sample reports (copyrighted by their owners) are git-ignored and never part of the repository, so a fresh clone does not have them. Tests that run over such local files use these attributes and are reported as skipped (with the reason) when the files are absent; on a maintainer machine that has them they run normally.
 
-- `ExamplesFolder`
 - `LocalCorpus`
 
 ## ThirdPartyTheoryAttribute
 
 *class* in `tests/Apodofos.Tests/ThirdParty.cs` — extends or implements TheoryAttribute
 
-- `ThirdPartyTheoryAttribute(ThirdPartyNeed need = ThirdPartyNeed.ExamplesFolder)`
+- `ThirdPartyTheoryAttribute(ThirdPartyNeed need = ThirdPartyNeed.LocalCorpus)`
 
 ## TruthRuleTests
 
